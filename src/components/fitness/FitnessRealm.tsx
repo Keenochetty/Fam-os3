@@ -7,12 +7,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Activity,
   Bell,
+  Check,
   ChevronRight,
   Dumbbell,
   Flame,
   Footprints,
   HeartPulse,
   Medal,
+  Mic,
   Moon,
   MoreHorizontal,
   Pencil,
@@ -27,19 +29,20 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react-native";
+import Svg, { Circle } from "react-native-svg";
 
+import { CalendarDayCell } from "@/components/calendar/CalendarDayCell";
+import type { CalendarDayState } from "@/components/calendar/calendarTypes";
 import { PageShell } from "@/components/PageShell";
 import { FitnessMuscleMap } from "@/components/fitness/FitnessMuscleMap";
 import {
   EXERCISES,
   FITNESS_PROFILE,
-  FITNESS_STATS,
   FITNESS_WORKOUTS,
   MUSCLE_INTENSITIES,
   RECENT_PEOPLE,
   REWARD_PROGRESS,
   SPORT_JOURNEY,
-  START_TRAINING_ACTIONS,
   TODAY_METRICS,
   WORKOUT_FILTERS,
   findExercise,
@@ -55,6 +58,7 @@ import {
   type MuscleMapLayer,
   type MuscleSide,
 } from "@/lib/fitnessRealmData";
+import { useAppTheme } from "@/lib/theme";
 import { useFitnessTheme } from "@/theme/fitnessTheme";
 
 export type FitnessRealmScreenId =
@@ -83,8 +87,46 @@ export type FitnessRealmScreenId =
   | "vitalsHeartRate"
   | "vitalsSleep";
 
-type SheetState = "start" | "hero" | "share" | "pain" | null;
+type SheetState = "start" | "hero" | "share" | "pain" | "replace" | null;
 type BuilderStage = "target" | "exercises" | "schedule" | "review";
+type FitnessDayStatus = "completed" | "recovery" | "planned" | "empty" | "today" | "sport" | "rest" | "missed";
+
+type DailyPlanItem = {
+  completed?: boolean;
+  exerciseId: string;
+  meta: string;
+  muscles: string;
+  prescription: string;
+  title: string;
+};
+
+type FitnessHomeDay = {
+  date: Date;
+  insight: string;
+  insightAction: string;
+  insightRoute: FitnessRoute;
+  key: string;
+  label: string;
+  planItems: DailyPlanItem[];
+  recoveryAction: string;
+  recoveryLabel: string;
+  ringCurrent: number;
+  ringGoal: number;
+  ringLabel: string;
+  ringPercent: number;
+  status: FitnessDayStatus;
+  statusLabel: string;
+  trainingAction: string;
+  trainingLabel: string;
+};
+
+type ResourcePreviewItem = {
+  duration: string;
+  route: FitnessRoute;
+  tags: string;
+  title: string;
+  thumbnail: string;
+};
 
 const ICONS: Record<FitnessIconKey, LucideIcon> = {
   activity: Activity,
@@ -118,30 +160,38 @@ const READINESS_ACCENT = "#39D98A";
 const VITALS_ACCENT = "#45B8FF";
 const REWARD_ACCENT = "#FFD54A";
 
-const TODAY_TRAINING_PILLS: { color: string; label: string; route: FitnessRoute }[] = [
-  { color: TRAINING_ACCENT, label: "35 min", route: "/health/fitness/focus" },
-  { color: REWARD_ACCENT, label: "6 exercises", route: "/health/fitness/workout-detail" },
-  { color: AI_ACCENT, label: "Home", route: "/health/fitness/builder" },
-  { color: TRAINING_ACCENT, label: "Medium", route: "/health/fitness/builder" },
-  { color: READINESS_ACCENT, label: "Good readiness", route: "/health/fitness/vitals-readiness" },
+const START_SHEET_ACTIONS: FitnessAction[] = [
+  { description: "Build your own session", icon: "dumbbell", route: "/health/fitness/builder", title: "Manual Workout" },
+  { description: "Log what you already did", icon: "play", route: "/health/fitness/freestyle", title: "Freestyle Log" },
+  { description: "Match, practice or activity", icon: "trophy", route: "/health/fitness/sports-log", title: "Log Sport" },
+  { description: "Start a timer or rounds", icon: "timer", route: "/health/fitness/focus", title: "Focus Timer" },
+  { description: "Find exercises and form guides", icon: "search", route: "/health/fitness/exercises", title: "Exercise Library" },
 ];
 
-const WEEKLY_TRAINING_DAYS: { accent: string; date: string; day: string; route: FitnessRoute; state: string }[] = [
-  { accent: READINESS_ACCENT, date: "29", day: "Mon", route: "/health/fitness/progress", state: "completed" },
-  { accent: TRAINING_ACCENT, date: "30", day: "Tue", route: "/health/fitness/workouts", state: "planned" },
-  { accent: VITALS_ACCENT, date: "1", day: "Wed", route: "/health/fitness/sports", state: "sport day" },
-  { accent: "#8E95A8", date: "2", day: "Thu", route: "/health/fitness/progress", state: "rest day" },
-  { accent: "#FF4C4C", date: "3", day: "Fri", route: "/health/fitness/progress", state: "missed" },
-  { accent: READINESS_ACCENT, date: "4", day: "Sat", route: "/health/fitness/progress", state: "completed" },
-  { accent: AI_ACCENT, date: "5", day: "Sun", route: "/health/fitness/focus", state: "today" },
+const SHARE_SHEET_ACTIONS: FitnessAction[] = [
+  { description: "Share the current plan with privacy controls", icon: "users", route: "/health/fitness/share", title: "Share Program" },
+  { description: "Schedule a shared workout", icon: "timer", route: "/health/fitness/share", title: "Schedule Together" },
+  { description: "Send a challenge to someone", icon: "trophy", route: "/health/fitness/share", title: "Send Challenge" },
 ];
 
-const HOME_QUICK_ACTIONS: (FitnessAction & { accent: string })[] = [
-  { accent: AI_ACCENT, description: "Generate today's session", icon: "sparkles", route: "/health/fitness/builder", title: "AI Plan" },
-  { accent: TRAINING_ACCENT, description: "Build your own", icon: "dumbbell", route: "/health/fitness/builder", title: "Manual" },
-  { accent: READINESS_ACCENT, description: "Log freely", icon: "play", route: "/health/fitness/freestyle", title: "Freestyle" },
-  { accent: VITALS_ACCENT, description: "Match or practice", icon: "trophy", route: "/health/fitness/sports-log", title: "Log Sport" },
-  { accent: REWARD_ACCENT, description: "Timers and sets", icon: "timer", route: "/health/fitness/focus", title: "Focus" },
+const REPLACE_SHEET_ACTIONS: FitnessAction[] = [
+  { description: "Find a safer or better matched swap", icon: "search", route: "/health/fitness/exercises", title: "Replace Exercise" },
+  { description: "Open the builder with today's targets", icon: "dumbbell", route: "/health/fitness/builder", title: "Edit Plan" },
+  { description: "Ask for a knee-friendly or home-friendly swap", icon: "sparkles", route: "/health/fitness/builder", title: "Ask AI To Swap" },
+];
+
+const AI_PROMPTS: { label: string; route: FitnessRoute }[] = [
+  { label: "Build legs for tomorrow", route: "/health/fitness/builder" },
+  { label: "Log 45 min soccer", route: "/health/fitness/sports-log" },
+  { label: "Swap squats for knee-friendly", route: "/health/fitness/exercises" },
+  { label: "Find home back exercises", route: "/health/fitness/exercises" },
+  { label: "Why upper body today?", route: "/health/fitness/progress" },
+  { label: "Plan with Jason on Saturday", route: "/health/fitness/share" },
+];
+
+const RESOURCES_PREVIEW: ResourcePreviewItem[] = [
+  { duration: "4 min", route: "/health/fitness/more", tags: "Video | Strength", thumbnail: "BP", title: "Bench Press Form Guide" },
+  { duration: "33:50", route: "/health/fitness/more", tags: "Mobility | Full body", thumbnail: "SR", title: "Stretch & Recover" },
 ];
 
 const TARGET_MUSCLES: MuscleKey[] = ["abs", "deltoids"];
@@ -185,6 +235,209 @@ function pct(value: number): `${number}%` {
 
 function titleCase(value: string): string {
   return value.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function pad(value: number): string {
+  return value.toString().padStart(2, "0");
+}
+
+function toDateKey(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function startOfFitnessWeek(date: Date): Date {
+  const day = date.getDay();
+  const mondayOffset = day === 0 ? -6 : 1 - day;
+  const start = addDays(date, mondayOffset);
+  start.setHours(0, 0, 0, 0);
+  return start;
+}
+
+function formatSelectedDay(date: Date): string {
+  return date.toLocaleDateString("en-US", { day: "numeric", month: "short", weekday: "long" });
+}
+
+function getRelativeDayLabel(date: Date, today: Date): string {
+  const selected = new Date(date);
+  const baseline = new Date(today);
+  selected.setHours(0, 0, 0, 0);
+  baseline.setHours(0, 0, 0, 0);
+  const diff = Math.round((selected.getTime() - baseline.getTime()) / 86400000);
+
+  if (diff === 0) {
+    return "Today";
+  }
+
+  if (diff === 1) {
+    return "Tomorrow";
+  }
+
+  if (diff === -1) {
+    return "Yesterday";
+  }
+
+  return diff < 0 ? "Completed" : "Planned";
+}
+
+function getStatusAccent(status: FitnessDayStatus): string {
+  switch (status) {
+    case "completed":
+      return READINESS_ACCENT;
+    case "recovery":
+    case "rest":
+      return VITALS_ACCENT;
+    case "sport":
+      return REWARD_ACCENT;
+    case "missed":
+      return "#FF4C4C";
+    case "today":
+    case "planned":
+      return TRAINING_ACCENT;
+    case "empty":
+    default:
+      return "#8B909E";
+  }
+}
+
+function getStatusDotLabel(status: FitnessDayStatus): string {
+  switch (status) {
+    case "completed":
+      return "Completed workout";
+    case "recovery":
+      return "Recovery day";
+    case "planned":
+      return "Workout planned";
+    case "sport":
+      return "Sport day";
+    case "rest":
+      return "Rest day";
+    case "missed":
+      return "Missed day";
+    case "today":
+      return "Today selected";
+    case "empty":
+    default:
+      return "No workout planned";
+  }
+}
+
+function createPlanItems(status: FitnessDayStatus): DailyPlanItem[] {
+  const completed = status === "completed";
+
+  if (status === "empty" || status === "missed") {
+    return [];
+  }
+
+  if (status === "recovery" || status === "rest") {
+    return [
+      {
+        completed,
+        exerciseId: "ex_hip_mobility",
+        meta: "Mobility | Full body",
+        muscles: "Hips | Glutes | Lower back",
+        prescription: "12 min flow | gentle",
+        title: "Hip Mobility Flow",
+      },
+      {
+        completed,
+        exerciseId: "ex_dead_bug",
+        meta: "Recovery | Core",
+        muscles: "Abs | Hip flexors",
+        prescription: "3 sets | 8 reps each side",
+        title: "Dead Bug",
+      },
+    ];
+  }
+
+  if (status === "sport") {
+    return [
+      {
+        completed,
+        exerciseId: "ex_treadmill_run",
+        meta: "Sport | Conditioning",
+        muscles: "Calves | Quads | Hamstrings",
+        prescription: "45 min soccer | RPE 7",
+        title: "Soccer Conditioning",
+      },
+    ];
+  }
+
+  return [
+    {
+      completed,
+      exerciseId: "ex_push_up",
+      meta: "Home | Strength",
+      muscles: "Chest | Triceps | Shoulders",
+      prescription: "4 sets | 8-10 reps",
+      title: "Push-up",
+    },
+    {
+      completed,
+      exerciseId: "ex_band_row",
+      meta: "Band | Posture",
+      muscles: "Upper back | Biceps",
+      prescription: "4 sets | 10 reps",
+      title: "Band Row",
+    },
+    {
+      completed,
+      exerciseId: "ex_plank",
+      meta: "Core | No equipment",
+      muscles: "Abs | Obliques | Shoulders",
+      prescription: "3 rounds | 45 sec",
+      title: "Plank",
+    },
+  ];
+}
+
+function buildFitnessHomeDay(date: Date, index: number, today: Date): FitnessHomeDay {
+  const baseStatuses: FitnessDayStatus[] = ["completed", "recovery", "sport", "empty", "missed", "planned", "rest"];
+  const isToday = toDateKey(date) === toDateKey(today);
+  const status = isToday ? "today" : baseStatuses[index] ?? "empty";
+  const relation = getRelativeDayLabel(date, today);
+  const empty = status === "empty" || status === "missed";
+  const recovery = status === "recovery" || status === "rest";
+  const sport = status === "sport";
+  const completed = status === "completed";
+  const planItems = createPlanItems(status);
+
+  return {
+    date,
+    insight: empty
+      ? "This day is open. Build a 30-minute plan, log sport, or keep it clear for recovery."
+      : recovery
+        ? "Recovery markers are lower than usual. Mobility and light core work are the best fit."
+        : sport
+          ? "Sport load counts toward your week. Legs are active, so balance with recovery after."
+          : "Legs are loaded from yesterday. Core and shoulders need attention today.",
+    insightAction: empty ? "Plan this day" : recovery ? "Start recovery" : sport ? "Log sport" : "Find balanced workout",
+    insightRoute: empty ? "/health/fitness/builder" : recovery ? "/health/fitness/focus" : sport ? "/health/fitness/sports-log" : "/health/fitness/exercises",
+    key: toDateKey(date),
+    label: relation,
+    planItems,
+    recoveryAction: recovery ? "Start mobility" : "Review",
+    recoveryLabel: recovery ? "Recovery Score" : "Today's Vitals",
+    ringCurrent: completed ? 500 : recovery ? 220 : empty ? 0 : sport ? 410 : 340,
+    ringGoal: status === "rest" ? 300 : 500,
+    ringLabel: completed ? "Completed Effort" : recovery ? "Recovery Balance" : empty ? "Planned Load" : sport ? "Sport Load" : "Weekly Load",
+    ringPercent: completed ? 1 : recovery ? 0.44 : empty ? 0 : sport ? 0.82 : 0.68,
+    status,
+    statusLabel: getStatusDotLabel(status),
+    trainingAction: empty ? "Create plan" : completed ? "View log" : "Daily plan",
+    trainingLabel: empty ? "No Workout Planned" : completed ? "Workout Complete" : "Today's Training",
+  };
+}
+
+function createFitnessHomeDays(today: Date): FitnessHomeDay[] {
+  const start = startOfFitnessWeek(today);
+
+  return Array.from({ length: 7 }, (_, index) => buildFitnessHomeDay(addDays(start, index), index, today));
 }
 
 function muscleLabel(muscle: MuscleKey): string {
@@ -380,16 +633,19 @@ function ScreenFrame({
     router.push(route as Href);
   }
 
+  const bottomPadding = Math.max(insets.bottom, 12) + (screen === "home" ? 254 : 176);
+
   return (
     <PageShell subtitle={subtitle ?? "Training, movement and recovery"} title={title ?? "Fitness"}>
       <View style={[styles.frame, { backgroundColor: fitnessTheme.background }]}>
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 12) + 176 }]}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
           showsVerticalScrollIndicator={false}
         >
           {showPrimaryNav ? <FitnessPrimaryNav activeScreen={screen} onNavigate={navigate} /> : null}
           {children}
         </ScrollView>
+        {screen === "home" ? <AICommandBar /> : null}
       </View>
     </PageShell>
   );
@@ -455,169 +711,360 @@ function Tag({ children, color }: { children: ReactNode; color?: string }): JSX.
   );
 }
 
-function FitnessStatusStrip(): JSX.Element {
-  const router = useRouter();
-  const { fitnessTheme } = useFitnessTheme();
+function FitnessDateStrip({
+  days,
+  onSelect,
+  selectedKey,
+  todayKey,
+}: {
+  days: FitnessHomeDay[];
+  onSelect: (dayKey: string) => void;
+  selectedKey: string;
+  todayKey: string;
+}): JSX.Element {
+  const { theme } = useAppTheme();
 
   return (
-    <View style={styles.statusStrip}>
-      {FITNESS_STATS.map((stat) => (
-        <Pressable
-          accessibilityLabel={`${stat.label}: ${stat.value}`}
-          accessibilityRole="button"
-          key={stat.label}
-          onPress={() => {
-            tap();
-            router.push(stat.route as Href);
-          }}
-          style={({ pressed }) => [
-            styles.statusItem,
-            { backgroundColor: fitnessTheme.card, borderColor: `${stat.color}33`, shadowColor: `${stat.color}55` },
-            pressed && styles.pressed,
-          ]}
-        >
-          <View style={[styles.statusDot, { backgroundColor: stat.color }]} />
-          <Text numberOfLines={1} style={[styles.statusValue, { color: fitnessTheme.text }]}>{stat.value}</Text>
-          <Text numberOfLines={1} style={[styles.statusLabel, { color: fitnessTheme.textSecondary }]}>{stat.label}</Text>
-        </Pressable>
-      ))}
+    <View style={[styles.fitnessDatePanel, { backgroundColor: theme.calendar.calendarSurface, borderColor: theme.calendar.calendarBorder }]}>
+      <View style={styles.fitnessWeekdayRow}>
+        {days.map((day) => (
+          <Text key={`label-${day.key}`} style={[styles.fitnessWeekdayText, { color: theme.calendar.textSecondary }]}>
+            {day.date.toLocaleDateString("en-US", { weekday: "short" })}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.fitnessDateGrid}>
+        {days.map((day) => {
+          const accent = getStatusAccent(day.status);
+          const state: CalendarDayState = {
+            eventDots: day.status === "empty" ? [] : [{ color: accent, id: `${day.key}-${day.status}`, label: getStatusDotLabel(day.status) }],
+            halo: day.status === "today" ? { color: TRAINING_ACCENT, label: "Today", strength: "primary" } : undefined,
+            isDisabled: false,
+            isOutsideMonth: false,
+            isSelected: selectedKey === day.key,
+            isToday: todayKey === day.key,
+          };
+
+          return (
+            <CalendarDayCell
+              compact
+              dateLabel={`${day.date.toLocaleDateString("en-US", { weekday: "long" })}, ${getStatusDotLabel(day.status)}`}
+              dayNumber={day.date.getDate()}
+              key={day.key}
+              onLongPress={() => onSelect(day.key)}
+              onPress={() => onSelect(day.key)}
+              state={state}
+              theme={theme.calendar}
+            />
+          );
+        })}
+      </View>
     </View>
   );
 }
 
-function HeroTrainingPill({ color, label, route }: { color: string; label: string; route: FitnessRoute }): JSX.Element {
-  const router = useRouter();
+function SelectedDayLabel({ day }: { day: FitnessHomeDay }): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <View style={styles.selectedDayRow}>
+      <View>
+        <Text style={[styles.selectedDayDate, { color: fitnessTheme.text }]}>{formatSelectedDay(day.date)}</Text>
+        <Text style={[styles.selectedDayStatus, { color: getStatusAccent(day.status) }]}>{day.label}</Text>
+      </View>
+      <Tag color={getStatusAccent(day.status)}>{day.statusLabel}</Tag>
+    </View>
+  );
+}
+
+function StackedSnapshotCard({
+  action,
+  accent,
+  icon,
+  label,
+  onPress,
+  value,
+}: {
+  action: string;
+  accent: string;
+  icon: FitnessIconKey;
+  label: string;
+  onPress: () => void;
+  value: string;
+}): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
 
   return (
     <Pressable
-      accessibilityLabel={label}
+      accessibilityLabel={`${label}: ${value}. ${action}`}
       accessibilityRole="button"
-      onPress={() => {
-        tap();
-        router.push(route as Href);
-      }}
-      style={({ pressed }) => [styles.heroPill, { backgroundColor: `${color}24`, borderColor: `${color}66` }, pressed && styles.pressed]}
+      onPress={onPress}
+      style={({ pressed }) => [styles.snapshotCard, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder, shadowColor: `${accent}44` }, pressed && styles.pressed]}
     >
-      <View style={[styles.heroPillDot, { backgroundColor: color }]} />
-      <Text style={styles.heroPillText}>{label}</Text>
+      <View style={styles.snapshotTop}>
+        <View style={[styles.snapshotIcon, { backgroundColor: `${accent}22` }]}>
+          <FitnessIcon color={accent} name={icon} />
+        </View>
+        <Text numberOfLines={1} style={[styles.snapshotLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.snapshotValue, { color: fitnessTheme.text }]}>{value}</Text>
+      </View>
+      <View style={[styles.snapshotAction, { backgroundColor: accent }]}>
+        <Text numberOfLines={1} style={styles.snapshotActionText}>{action}</Text>
+        <ChevronRight color="#FFFFFF" size={17} />
+      </View>
     </Pressable>
   );
 }
 
-function HeroWorkoutCard({ onMenu }: { onMenu: () => void }): JSX.Element {
+function SnapshotRow({ day, onShare }: { day: FitnessHomeDay; onShare: () => void }): JSX.Element {
   const router = useRouter();
-  const { fitnessTheme } = useFitnessTheme();
-  const plan = FITNESS_WORKOUTS[0];
 
   return (
-    <View style={[styles.trainingHero, { shadowColor: fitnessTheme.realmGlow }]}>
-      <View style={styles.heroImageStage}>
-        <View style={styles.heroImageBase} />
-        <View style={styles.heroImagePurple} />
-        <View style={styles.heroImageOrange} />
-        <View style={styles.heroImageBlue} />
-        <View style={styles.heroImageScrim} />
-        <View style={styles.heroFigure}>
-          <View style={styles.heroFigureRing}>
-            <Dumbbell color="#FFFFFF" size={68} strokeWidth={1.8} />
+    <View style={styles.snapshotRow}>
+      <StackedSnapshotCard
+        accent={TRAINING_ACCENT}
+        action={day.trainingAction}
+        icon="flame"
+        label={day.trainingLabel}
+        onPress={() => {
+          tap();
+          router.push((day.planItems.length ? "/health/fitness/workout-detail" : "/health/fitness/builder") as Href);
+        }}
+        value={day.planItems.length ? `${day.planItems.length} moves` : "Open day"}
+      />
+      <StackedSnapshotCard
+        accent={day.status === "sport" ? REWARD_ACCENT : VITALS_ACCENT}
+        action={day.status === "sport" ? "Plan with someone" : day.recoveryAction}
+        icon={day.status === "sport" ? "users" : "heart"}
+        label={day.recoveryLabel}
+        onPress={() => {
+          tap();
+          if (day.status === "sport") {
+            onShare();
+            return;
+          }
+          router.push("/health/fitness/vitals-readiness" as Href);
+        }}
+        value={day.status === "sport" ? "Shared ready" : "Good"}
+      />
+    </View>
+  );
+}
+
+function FitnessRingModule({ day }: { day: FitnessHomeDay }): JSX.Element {
+  const router = useRouter();
+  const { fitnessTheme } = useFitnessTheme();
+  const size = 154;
+  const strokeWidth = 13;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const progress = Math.max(0, Math.min(1, day.ringPercent));
+  const accent = getStatusAccent(day.status);
+
+  return (
+    <Card onPress={() => router.push("/health/fitness/progress" as Href)} style={styles.ringModuleCard}>
+      <View style={styles.ringModuleContent}>
+        <View style={styles.ringStage}>
+          <Svg height={size} width={size}>
+            <Circle cx={size / 2} cy={size / 2} fill="transparent" r={radius} stroke={fitnessTheme.elevated} strokeWidth={strokeWidth} />
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              fill="transparent"
+              r={radius}
+              rotation="-90"
+              origin={`${size / 2}, ${size / 2}`}
+              stroke={accent}
+              strokeDasharray={`${circumference} ${circumference}`}
+              strokeDashoffset={circumference * (1 - progress)}
+              strokeLinecap="round"
+              strokeWidth={strokeWidth}
+            />
+          </Svg>
+          <View pointerEvents="none" style={styles.ringCenter}>
+            <Text style={[styles.ringPercent, { color: fitnessTheme.text }]}>{Math.round(progress * 100)}%</Text>
+            <Text style={[styles.ringLabel, { color: fitnessTheme.textSecondary }]}>{day.ringLabel}</Text>
           </View>
-          <View style={styles.heroFigureLineWide} />
-          <View style={styles.heroFigureLine} />
         </View>
-        <Pressable accessibilityLabel="Workout options" accessibilityRole="button" onPress={onMenu} style={styles.heroMenuButton}>
-          <MoreHorizontal color="#FFFFFF" size={22} />
-        </Pressable>
-        <View style={styles.heroOverlayCopy}>
-          <Text style={styles.heroLabel}>{"TODAY'S TRAINING"}</Text>
-          <Text style={styles.heroTitle}>{plan.title}</Text>
-          <Text style={styles.heroDescription}>AI suggested from readiness, recovery, and goals.</Text>
+        <View style={styles.ringStats}>
+          <Text style={[styles.ringTitle, { color: fitnessTheme.text }]}>{day.ringLabel}</Text>
+          <Text style={[styles.ringMeta, { color: fitnessTheme.textSecondary }]}>{day.ringCurrent} / {day.ringGoal} load</Text>
+          <View style={styles.ringStatGrid}>
+            <MiniStat color={REWARD_ACCENT} label="Strength Rank" value="C" />
+            <MiniStat color={TRAINING_ACCENT} label="Total Time" value={day.planItems.length ? "1h 30m" : "0m"} />
+            <MiniStat color={AI_ACCENT} label="Avg RPE" value={day.planItems.length ? "7" : "-"} />
+            <MiniStat color={READINESS_ACCENT} label="Calories" value={day.planItems.length ? "1,240" : "-"} />
+          </View>
         </View>
       </View>
-      <View style={styles.heroPillRow}>
-        {TODAY_TRAINING_PILLS.map((pill) => <HeroTrainingPill color={pill.color} key={pill.label} label={pill.label} route={pill.route} />)}
-      </View>
-      <View style={styles.heroActions}>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/focus" as Href)} style={[styles.primaryButton, { backgroundColor: TRAINING_ACCENT }]}>
-          <Play color="#FFFFFF" size={18} fill="#FFFFFF" />
-          <Text style={styles.primaryButtonText}>Start Workout</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/builder" as Href)} style={styles.heroSecondaryButton}>
-          <Pencil color="#FFFFFF" size={17} />
-          <Text style={styles.heroSecondaryButtonText}>Edit Plan</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/freestyle" as Href)} style={styles.heroIconButton}>
-          <Plus color="#FFFFFF" size={18} />
-          <Text style={styles.heroIconButtonText}>Freestyle</Text>
-        </Pressable>
+    </Card>
+  );
+}
+
+function MiniStat({ color, label, value }: { color: string; label: string; value: string }): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <View style={[styles.miniStat, { backgroundColor: `${color}18`, borderColor: `${color}33` }]}>
+      <Text numberOfLines={1} style={[styles.miniStatLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.miniStatValue, { color }]}>{value}</Text>
+    </View>
+  );
+}
+
+function DailyPlanList({
+  day,
+  onReplace,
+  onToast,
+}: {
+  day: FitnessHomeDay;
+  onReplace: () => void;
+  onToast: (message: string) => void;
+}): JSX.Element {
+  const router = useRouter();
+  const { fitnessTheme } = useFitnessTheme();
+
+  if (day.planItems.length === 0) {
+    return (
+      <Card>
+        <SectionTitle title={day.label === "Today" ? "Today's Plan" : "Selected Day Plan"} />
+        <View style={styles.emptyPlanState}>
+          <Text style={[styles.emptyPlanTitle, { color: fitnessTheme.text }]}>No workout planned</Text>
+          <Text style={[styles.emptyPlanText, { color: fitnessTheme.textSecondary }]}>Create a plan, freestyle, or log sport for this day.</Text>
+          <View style={styles.emptyPlanActions}>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/builder" as Href)} style={[styles.primaryButton, { backgroundColor: TRAINING_ACCENT }]}>
+              <Plus color="#FFFFFF" size={17} />
+              <Text style={styles.primaryButtonText}>Create Plan</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/freestyle" as Href)} style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
+              <Play color={fitnessTheme.text} size={16} />
+              <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>Freestyle</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/sports-log" as Href)} style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
+              <Trophy color={fitnessTheme.warning} size={16} />
+              <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>Log Sport</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  return (
+    <View>
+      <SectionTitle
+        action={
+          <Pressable accessibilityRole="button" onPress={() => router.push("/health/fitness/builder" as Href)} style={[styles.inlineButton, { borderColor: fitnessTheme.cardBorder }]}>
+            <Pencil color={fitnessTheme.realm} size={15} />
+            <Text style={[styles.inlineButtonText, { color: fitnessTheme.realm }]}>Edit plan</Text>
+          </Pressable>
+        }
+        title={day.label === "Today" ? "Today's Plan" : "Selected Day Plan"}
+      />
+      <View style={styles.dailyPlanStack}>
+        {day.planItems.map((item) => (
+          <DailyPlanCard item={item} key={`${day.key}-${item.exerciseId}`} onReplace={onReplace} onToast={onToast} />
+        ))}
       </View>
     </View>
   );
 }
 
-function WeeklyDateStrip(): JSX.Element {
+function DailyPlanCard({
+  item,
+  onReplace,
+  onToast,
+}: {
+  item: DailyPlanItem;
+  onReplace: () => void;
+  onToast: (message: string) => void;
+}): JSX.Element {
   const router = useRouter();
   const { fitnessTheme } = useFitnessTheme();
+  const exercise = findExercise(item.exerciseId);
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateStripScroll}>
-      {WEEKLY_TRAINING_DAYS.map((item) => {
-        const active = item.state === "today";
-
-        return (
+    <Pressable
+      accessibilityLabel={`${item.title}. ${item.prescription}`}
+      accessibilityRole="button"
+      delayLongPress={320}
+      onLongPress={() => {
+        tap();
+        onReplace();
+      }}
+      onPress={() => router.push(`/health/fitness/exercise-${item.exerciseId}` as Href)}
+      style={({ pressed }) => [styles.dailyPlanCard, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }, item.completed && styles.dailyPlanCardComplete, pressed && styles.pressed]}
+    >
+      <View style={[styles.dailyPlanThumb, { backgroundColor: item.completed ? `${READINESS_ACCENT}22` : fitnessTheme.realmSoft }]}>
+        <Text style={[styles.dailyPlanThumbText, { color: item.completed ? READINESS_ACCENT : fitnessTheme.realm }]}>{exercise.thumbnailLabel}</Text>
+        <View style={[styles.exerciseVideoPlay, { backgroundColor: item.completed ? READINESS_ACCENT : fitnessTheme.realm }]}>
+          {item.completed ? <Check color="#FFFFFF" size={17} /> : <Play color="#FFFFFF" fill="#FFFFFF" size={17} />}
+        </View>
+      </View>
+      <View style={styles.dailyPlanBody}>
+        <View style={styles.cardHeaderRow}>
+          <View style={styles.cardHeaderCopy}>
+            <Text style={[styles.exerciseName, { color: fitnessTheme.text }]}>{item.title}</Text>
+            <Text style={[styles.exerciseMetaStrong, { color: fitnessTheme.text }]}>{item.prescription}</Text>
+            <Text style={[styles.exerciseMeta, { color: fitnessTheme.textSecondary }]}>{item.muscles}</Text>
+          </View>
+          {item.completed ? <Tag color={READINESS_ACCENT}>Completed</Tag> : null}
+        </View>
+        <Text style={[styles.exerciseMeta, { color: fitnessTheme.textSecondary }]}>{item.meta}</Text>
+        <View style={styles.exerciseCardActions}>
           <Pressable
-            accessibilityLabel={`${item.day} ${item.date}: ${item.state}`}
             accessibilityRole="button"
-            key={`${item.day}-${item.date}`}
             onPress={() => {
               tap();
-              router.push(item.route as Href);
+              onReplace();
             }}
-            style={({ pressed }) => [
-              styles.dateTile,
-              {
-                backgroundColor: active ? "#141126" : fitnessTheme.card,
-                borderColor: active ? item.accent : fitnessTheme.cardBorder,
-                shadowColor: `${item.accent}55`,
-              },
-              pressed && styles.pressed,
-            ]}
+            style={[styles.inlineButton, { borderColor: fitnessTheme.cardBorder }]}
           >
-            <Text style={[styles.dateDay, { color: active ? "#FFFFFF" : fitnessTheme.textSecondary }]}>{item.day}</Text>
-            <Text style={[styles.dateNumber, { color: active ? "#FFFFFF" : fitnessTheme.text }]}>{item.date}</Text>
-            <View style={[styles.dateStateDot, { backgroundColor: item.accent }]} />
-            <Text numberOfLines={1} style={[styles.dateState, { color: active ? "#DCD8FF" : fitnessTheme.textSecondary }]}>{item.state}</Text>
+            <Search color={TRAINING_ACCENT} size={16} />
+            <Text style={[styles.inlineButtonText, { color: TRAINING_ACCENT }]}>Replace</Text>
           </Pressable>
-        );
-      })}
-    </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              tap();
+              onToast(item.completed ? "Exercise already completed" : "Focus mode ready");
+              router.push("/health/fitness/focus" as Href);
+            }}
+            style={[styles.inlineButton, { borderColor: fitnessTheme.cardBorder }]}
+          >
+            <Play color={fitnessTheme.text} size={16} />
+            <Text style={[styles.inlineButtonText, { color: fitnessTheme.text }]}>{item.completed ? "Review" : "Play"}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
-function QuickActionCard({ action, accent }: { accent?: string; action: FitnessAction }): JSX.Element {
+function SmartInsightBanner({ day }: { day: FitnessHomeDay }): JSX.Element {
   const router = useRouter();
   const { fitnessTheme } = useFitnessTheme();
-  const color = accent ?? fitnessTheme.realm;
 
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => {
-        tap();
-        router.push(action.route as Href);
-      }}
-      style={({ pressed }) => [
-        styles.quickAction,
-        { backgroundColor: fitnessTheme.card, borderColor: `${color}35`, shadowColor: `${color}44` },
-        pressed && styles.pressed,
-      ]}
+      onPress={() => router.push(day.insightRoute as Href)}
+      style={({ pressed }) => [styles.insightBanner, { backgroundColor: fitnessTheme.realmSoft, borderColor: `${AI_ACCENT}44` }, pressed && styles.pressed]}
     >
-      <View style={[styles.quickActionIcon, { backgroundColor: `${color}20` }]}>
-        <FitnessIcon color={color} name={action.icon} size={20} />
+      <View style={[styles.insightIcon, { backgroundColor: `${AI_ACCENT}24` }]}>
+        <Sparkles color={AI_ACCENT} size={20} />
       </View>
-      <Text numberOfLines={1} style={[styles.quickActionTitle, { color: fitnessTheme.text }]}>{action.title}</Text>
-      <Text numberOfLines={2} style={[styles.quickActionText, { color: fitnessTheme.textSecondary }]}>{action.description}</Text>
+      <View style={styles.flexOne}>
+        <Text style={[styles.insightText, { color: fitnessTheme.text }]}>{day.insight}</Text>
+        <Text style={[styles.insightAction, { color: AI_ACCENT }]}>{day.insightAction}</Text>
+      </View>
+      <ChevronRight color={AI_ACCENT} size={18} />
     </Pressable>
   );
+}
+
+function BodyHeatMapPreview(): JSX.Element {
+  return <HeatMapCard compact />;
 }
 
 function HeatMapCard({ compact = false }: { compact?: boolean }): JSX.Element {
@@ -762,13 +1209,13 @@ function ShareCard({ onShare }: { onShare: () => void }): JSX.Element {
 
   return (
     <Card onPress={() => router.push("/health/fitness/share" as Href)}>
-      <View style={styles.cardHeaderRow}>
-        <View style={styles.cardHeaderCopy}>
-          <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>Plan With Someone</Text>
-          <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Work together, stay accountable and reach your goals.</Text>
+        <View style={styles.cardHeaderRow}>
+          <View style={styles.cardHeaderCopy}>
+            <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>Plan With Someone</Text>
+            <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Share a plan, schedule a session, or train together.</Text>
+          </View>
+          <Users color={fitnessTheme.realm} size={26} />
         </View>
-        <Users color={fitnessTheme.realm} size={26} />
-      </View>
       <View style={styles.avatarRow}>
         {RECENT_PEOPLE.map((person) => (
           <Pressable accessibilityLabel={person.name} accessibilityRole="button" key={person.id} onPress={() => router.push("/health/fitness/share" as Href)} style={[styles.personAvatar, { backgroundColor: fitnessTheme.realmSoft, borderColor: fitnessTheme.cardBorder }]}>
@@ -784,23 +1231,171 @@ function ShareCard({ onShare }: { onShare: () => void }): JSX.Element {
   );
 }
 
+function ResourcesPreview(): JSX.Element {
+  const router = useRouter();
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <Card onPress={() => router.push("/health/fitness/more" as Href)}>
+      <View style={styles.cardHeaderRow}>
+        <View style={styles.cardHeaderCopy}>
+          <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>Learn & Improve</Text>
+          <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Form guides, recovery, sports and tips.</Text>
+        </View>
+        <Sparkles color={AI_ACCENT} size={24} />
+      </View>
+      <View style={styles.resourcePreviewList}>
+        {RESOURCES_PREVIEW.map((resource) => (
+          <Pressable
+            accessibilityRole="button"
+            key={resource.title}
+            onPress={() => router.push(resource.route as Href)}
+            style={({ pressed }) => [styles.resourcePreviewCard, { backgroundColor: fitnessTheme.elevated, borderColor: fitnessTheme.cardBorder }, pressed && styles.pressed]}
+          >
+            <View style={[styles.resourceThumb, { backgroundColor: fitnessTheme.realmSoft }]}>
+              <Text style={[styles.resourceThumbText, { color: fitnessTheme.realm }]}>{resource.thumbnail}</Text>
+              <View style={[styles.exerciseVideoPlay, { backgroundColor: fitnessTheme.realm }]}>
+                <Play color="#FFFFFF" fill="#FFFFFF" size={15} />
+              </View>
+            </View>
+            <View style={styles.flexOne}>
+              <Text numberOfLines={1} style={[styles.moreTitle, { color: fitnessTheme.text }]}>{resource.title}</Text>
+              <Text style={[styles.moreDescription, { color: fitnessTheme.textSecondary }]}>{resource.tags} | {resource.duration}</Text>
+            </View>
+            <ChevronRight color={fitnessTheme.muted} size={18} />
+          </Pressable>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+function FitnessToast({ message, tone = "success" }: { message: string | null; tone?: "success" | "error" }): JSX.Element | null {
+  const { fitnessTheme } = useFitnessTheme();
+
+  if (!message) {
+    return null;
+  }
+
+  return (
+    <View pointerEvents="none" style={[styles.fitnessToast, { backgroundColor: tone === "success" ? fitnessTheme.success : fitnessTheme.danger }]}>
+      <Text style={styles.toastText}>{message}</Text>
+    </View>
+  );
+}
+
+function AICommandBar(): JSX.Element {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { fitnessTheme } = useFitnessTheme();
+  const [open, setOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  function openPrompt(route: FitnessRoute): void {
+    tap();
+    setOpen(false);
+    router.push(route as Href);
+  }
+
+  return (
+    <View pointerEvents="box-none" style={[styles.aiDock, { bottom: Math.max(insets.bottom, 12) + 86 }]}>
+      <FitnessToast message={toast} />
+      <View style={[styles.aiCommandBar, { backgroundColor: fitnessTheme.surface, borderColor: `${AI_ACCENT}55`, shadowColor: fitnessTheme.realmGlow }]}>
+        <Pressable
+          accessibilityRole="search"
+          onPress={() => {
+            tap();
+            setOpen(true);
+          }}
+          style={({ pressed }) => [styles.aiInputShell, pressed && styles.pressed]}
+        >
+          <Sparkles color={AI_ACCENT} size={18} />
+          <Text numberOfLines={1} style={[styles.aiPlaceholder, { color: fitnessTheme.textSecondary }]}>Ask AI to plan, log, swap or explain...</Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Start AI voice input"
+          accessibilityRole="button"
+          onPress={() => {
+            tap();
+            setToast("Voice input ready");
+          }}
+          style={[styles.aiIconButton, { backgroundColor: fitnessTheme.realmSoft }]}
+        >
+          <Mic color={AI_ACCENT} size={18} />
+        </Pressable>
+      </View>
+      <Modal animationType="slide" onRequestClose={() => setOpen(false)} transparent visible={open}>
+        <Pressable onPress={() => setOpen(false)} style={styles.sheetScrim} />
+        <View style={[styles.sheet, { backgroundColor: fitnessTheme.surface, borderColor: fitnessTheme.cardBorder }]}>
+          <View style={[styles.sheetHandle, { backgroundColor: fitnessTheme.cardBorder }]} />
+          <Text style={[styles.sheetTitle, { color: fitnessTheme.text }]}>Ask Fitness AI</Text>
+          <Text style={[styles.sheetSubtitle, { color: fitnessTheme.textSecondary }]}>Choose a prompt or type a plan, log, swap, or explanation request.</Text>
+          <View style={[styles.searchBox, { borderColor: `${AI_ACCENT}44` }]}>
+            <Sparkles color={AI_ACCENT} size={18} />
+            <TextInput
+              onSubmitEditing={() => openPrompt("/health/fitness/builder")}
+              placeholder="Ask AI to plan, log, swap or explain..."
+              placeholderTextColor={fitnessTheme.textSecondary}
+              style={[styles.searchInput, { color: fitnessTheme.text }]}
+            />
+          </View>
+          <View style={styles.aiPromptList}>
+            {AI_PROMPTS.map((prompt) => (
+              <Pressable
+                accessibilityRole="button"
+                key={prompt.label}
+                onPress={() => openPrompt(prompt.route)}
+                style={({ pressed }) => [styles.aiPromptChip, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }, pressed && styles.pressed]}
+              >
+                <Text style={[styles.aiPromptText, { color: fitnessTheme.text }]}>{prompt.label}</Text>
+                <ChevronRight color={fitnessTheme.muted} size={17} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
 function HomeScreenContent(): JSX.Element {
   const [sheet, setSheet] = useState<SheetState>(null);
+  const today = useMemo(() => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    return date;
+  }, []);
+  const days = useMemo(() => createFitnessHomeDays(today), [today]);
+  const todayKey = toDateKey(today);
+  const [selectedKey, setSelectedKey] = useState(todayKey);
+  const selectedDay = days.find((day) => day.key === selectedKey) ?? days.find((day) => day.key === todayKey) ?? days[0];
+  const [toast, setToast] = useState<string | null>(null);
+
+  function showToast(message: string): void {
+    setToast(message);
+  }
 
   return (
     <>
-      <FitnessStatusStrip />
-      <HeroWorkoutCard onMenu={() => setSheet("hero")} />
-      <WeeklyDateStrip />
-      <SectionTitle title="Quick Actions" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
-        {HOME_QUICK_ACTIONS.map((action) => <QuickActionCard accent={action.accent} action={action} key={action.title} />)}
-      </ScrollView>
-      <HeatMapCard compact />
-      <MetricRows />
-      <SportCard />
-      <RewardsCard />
+      <FitnessDateStrip
+        days={days}
+        onSelect={(dayKey) => {
+          tap();
+          setSelectedKey(dayKey);
+          setToast(null);
+        }}
+        selectedKey={selectedKey}
+        todayKey={todayKey}
+      />
+      <SelectedDayLabel day={selectedDay} />
+      <SnapshotRow day={selectedDay} onShare={() => setSheet("share")} />
+      <FitnessRingModule day={selectedDay} />
+      <DailyPlanList day={selectedDay} onReplace={() => setSheet("replace")} onToast={showToast} />
+      <SmartInsightBanner day={selectedDay} />
+      <BodyHeatMapPreview />
       <ShareCard onShare={() => setSheet("share")} />
+      <ResourcesPreview />
+      <FitnessToast message={toast} />
       <FitnessBottomSheet sheet={sheet} onClose={() => setSheet(null)} />
     </>
   );
@@ -1603,13 +2198,26 @@ function FitnessBottomSheet({ onClose, sheet }: { onClose: () => void; sheet: Sh
     return <></>;
   }
 
-  const title = sheet === "start" ? "Start Training" : sheet === "hero" ? "Workout Options" : sheet === "pain" ? "This Hurts" : "Choose Person";
+  const title =
+    sheet === "start"
+      ? "How do you want to train?"
+      : sheet === "hero"
+        ? "Workout Options"
+        : sheet === "pain"
+          ? "This Hurts"
+          : sheet === "replace"
+            ? "Exercise Options"
+            : "Choose Person";
   const subtitle =
     sheet === "pain"
       ? "Log where it hurts and choose a safer next action."
       : sheet === "hero"
         ? "Manage today's plan."
-        : "Choose how you want to train today.";
+        : sheet === "replace"
+          ? "Swap, edit, or ask for a safer movement."
+          : sheet === "share"
+            ? "Share a plan, schedule a session, or train together."
+            : "Manual, freestyle, sport, timer, or library.";
 
   const items =
     sheet === "hero"
@@ -1625,7 +2233,11 @@ function FitnessBottomSheet({ onClose, sheet }: { onClose: () => void; sheet: Sh
             { description: "Lower the target effort", icon: "activity", route: "/health/fitness/focus", title: "Reduce intensity" },
             { description: "End and write summary notes", icon: "timer", route: "/health/fitness/progress", title: "End workout" },
           ] satisfies FitnessAction[]
-        : START_TRAINING_ACTIONS;
+        : sheet === "replace"
+          ? REPLACE_SHEET_ACTIONS
+          : sheet === "share"
+            ? SHARE_SHEET_ACTIONS
+            : START_SHEET_ACTIONS;
 
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible>
@@ -1766,6 +2378,26 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
 
 const styles = StyleSheet.create({
   addButton: { alignItems: "center", borderRadius: 999, height: 34, justifyContent: "center", width: 34 },
+  aiCommandBar: {
+    alignItems: "center",
+    borderRadius: 24,
+    borderWidth: 1,
+    elevation: 12,
+    flexDirection: "row",
+    gap: 10,
+    minHeight: 60,
+    paddingHorizontal: 12,
+    shadowOffset: { height: 14, width: 0 },
+    shadowOpacity: 0.24,
+    shadowRadius: 24,
+  },
+  aiDock: { left: 16, position: "absolute", right: 16, zIndex: 30 },
+  aiIconButton: { alignItems: "center", borderRadius: 18, height: 42, justifyContent: "center", width: 42 },
+  aiInputShell: { alignItems: "center", flex: 1, flexDirection: "row", gap: 9, minHeight: 44, minWidth: 0 },
+  aiPlaceholder: { flex: 1, fontSize: 13, fontWeight: "800", letterSpacing: 0, minWidth: 0 },
+  aiPromptChip: { alignItems: "center", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 10, minHeight: 48, paddingHorizontal: 12 },
+  aiPromptList: { gap: 9, marginTop: 14 },
+  aiPromptText: { flex: 1, fontSize: 14, fontWeight: "900", letterSpacing: 0, lineHeight: 18 },
   avatarRow: { flexDirection: "row", gap: 10, marginBottom: 14, marginTop: 12 },
   builderActionStack: { gap: 10, marginTop: 16 },
   builderField: { borderRadius: 16, borderWidth: 1, flex: 1, minHeight: 76, minWidth: "47%", padding: 12 },
@@ -1797,6 +2429,12 @@ const styles = StyleSheet.create({
   cardSubtitle: { fontSize: 13, fontWeight: "700", letterSpacing: 0, lineHeight: 18, marginTop: 4 },
   cardTitle: { fontSize: 18, fontWeight: "900", letterSpacing: 0, lineHeight: 23 },
   compactMapWrap: { alignSelf: "center", minHeight: 330, width: "78%" },
+  dailyPlanBody: { flex: 1, minWidth: 0 },
+  dailyPlanCard: { borderRadius: 22, borderWidth: 1, elevation: 3, flexDirection: "row", gap: 12, overflow: "hidden", padding: 12, shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.1, shadowRadius: 18 },
+  dailyPlanCardComplete: { opacity: 0.76 },
+  dailyPlanStack: { gap: 12, marginTop: 12 },
+  dailyPlanThumb: { alignItems: "center", borderRadius: 18, height: 82, justifyContent: "center", overflow: "hidden", width: 82 },
+  dailyPlanThumbText: { fontSize: 24, fontWeight: "900", letterSpacing: 0 },
   detailHeroIcon: { alignItems: "center", alignSelf: "center", borderRadius: 26, height: 72, justifyContent: "center", marginBottom: 14, width: 72 },
   detailSummary: { fontSize: 14, fontWeight: "700", letterSpacing: 0, lineHeight: 20, textAlign: "center" },
   detailTitle: { fontSize: 26, fontWeight: "900", letterSpacing: 0, lineHeight: 31, marginBottom: 8, textAlign: "center" },
@@ -1829,9 +2467,18 @@ const styles = StyleSheet.create({
   exerciseVideoThumb: { alignItems: "center", borderRadius: 20, height: 148, justifyContent: "center", overflow: "hidden", position: "relative", width: "100%" },
   exerciseVideoThumbText: { fontSize: 38, fontWeight: "900", letterSpacing: 0 },
   exerciseVideoText: { fontSize: 42, fontWeight: "900", letterSpacing: 0 },
+  emptyPlanActions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 },
+  emptyPlanState: { paddingTop: 6 },
+  emptyPlanText: { fontSize: 13, fontWeight: "700", letterSpacing: 0, lineHeight: 19, marginTop: 5 },
+  emptyPlanTitle: { fontSize: 18, fontWeight: "900", letterSpacing: 0, lineHeight: 23 },
   filterScroll: { marginTop: 12 },
   featureCard: { elevation: 4, shadowOffset: { height: 14, width: 0 }, shadowOpacity: 0.16, shadowRadius: 24 },
   flexOne: { flex: 1, minWidth: 0 },
+  fitnessDateGrid: { flexDirection: "row" },
+  fitnessDatePanel: { borderRadius: 18, borderWidth: 1, elevation: 4, marginTop: 2, paddingHorizontal: 8, paddingVertical: 12, shadowOffset: { height: 6, width: 0 }, shadowOpacity: 0.12, shadowRadius: 14 },
+  fitnessToast: { alignItems: "center", alignSelf: "center", borderRadius: 18, elevation: 10, marginBottom: 10, maxWidth: "94%", minHeight: 44, justifyContent: "center", paddingHorizontal: 16, shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.2, shadowRadius: 18 },
+  fitnessWeekdayRow: { flexDirection: "row", marginBottom: 6 },
+  fitnessWeekdayText: { flex: 1, fontSize: 11, fontWeight: "800", letterSpacing: 0, textAlign: "center" },
   focusControls: { flexDirection: "row", gap: 10, justifyContent: "center", marginTop: 18 },
   focusTimer: { fontSize: 58, fontWeight: "900", letterSpacing: 0, lineHeight: 64, textAlign: "center" },
   frame: { flex: 1 },
@@ -1864,6 +2511,10 @@ const styles = StyleSheet.create({
   horizontalScroll: { marginHorizontal: -16, paddingHorizontal: 16 },
   hurtsButton: { alignItems: "center", borderRadius: 999, borderWidth: 1, marginTop: 14, minHeight: 42, justifyContent: "center" },
   hurtsButtonText: { fontSize: 14, fontWeight: "900", letterSpacing: 0 },
+  insightAction: { fontSize: 12, fontWeight: "900", letterSpacing: 0, lineHeight: 16, marginTop: 6 },
+  insightBanner: { alignItems: "center", borderRadius: 20, borderWidth: 1, flexDirection: "row", gap: 12, marginTop: 16, padding: 14 },
+  insightIcon: { alignItems: "center", borderRadius: 16, height: 42, justifyContent: "center", width: 42 },
+  insightText: { fontSize: 14, fontWeight: "800", letterSpacing: 0, lineHeight: 20 },
   inlineButton: { alignItems: "center", alignSelf: "flex-start", borderRadius: 999, borderWidth: 1, flexDirection: "row", gap: 7, minHeight: 38, paddingHorizontal: 13 },
   inlineButtonText: { fontSize: 13, fontWeight: "900", letterSpacing: 0 },
   input: { borderRadius: 16, borderWidth: 1, fontSize: 16, fontWeight: "800", letterSpacing: 0, minHeight: 48, paddingHorizontal: 14 },
@@ -1878,6 +2529,9 @@ const styles = StyleSheet.create({
   metricLabel: { flex: 1, fontSize: 14, fontWeight: "800", letterSpacing: 0 },
   metricRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 48 },
   metricValue: { fontSize: 13, fontWeight: "900", letterSpacing: 0 },
+  miniStat: { borderRadius: 14, borderWidth: 1, flex: 1, minHeight: 58, minWidth: "46%", padding: 10 },
+  miniStatLabel: { fontSize: 10.5, fontWeight: "800", letterSpacing: 0, lineHeight: 13 },
+  miniStatValue: { fontSize: 15, fontWeight: "900", letterSpacing: 0, lineHeight: 19, marginTop: 5 },
   moreDescription: { fontSize: 13, fontWeight: "700", letterSpacing: 0, lineHeight: 18, marginTop: 3 },
   moreTitle: { fontSize: 16, fontWeight: "900", letterSpacing: 0, lineHeight: 20 },
   muscleDetailCell: { borderRadius: 16, borderWidth: 1, flex: 1, minHeight: 74, minWidth: "31%", padding: 10 },
@@ -1895,6 +2549,20 @@ const styles = StyleSheet.create({
   privacyText: { fontSize: 14, fontWeight: "700", letterSpacing: 0, lineHeight: 20 },
   progressFill: { borderRadius: 999, height: "100%" },
   progressTrack: { borderRadius: 999, height: 9, marginTop: 14, overflow: "hidden", width: "100%" },
+  resourcePreviewCard: { alignItems: "center", borderRadius: 18, borderWidth: 1, flexDirection: "row", gap: 12, minHeight: 74, padding: 10 },
+  resourcePreviewList: { gap: 10, marginTop: 14 },
+  resourceThumb: { alignItems: "center", borderRadius: 16, height: 54, justifyContent: "center", overflow: "hidden", width: 54 },
+  resourceThumbText: { fontSize: 18, fontWeight: "900", letterSpacing: 0 },
+  ringCenter: { alignItems: "center", bottom: 0, justifyContent: "center", left: 0, position: "absolute", right: 0, top: 0 },
+  ringLabel: { fontSize: 10.5, fontWeight: "900", letterSpacing: 0, lineHeight: 13, marginTop: 2, textAlign: "center" },
+  ringMeta: { fontSize: 13, fontWeight: "800", letterSpacing: 0, lineHeight: 17, marginTop: 4 },
+  ringModuleCard: { padding: 16 },
+  ringModuleContent: { alignItems: "center", flexDirection: "row", gap: 16 },
+  ringPercent: { fontSize: 32, fontWeight: "900", letterSpacing: 0, lineHeight: 36 },
+  ringStage: { height: 154, position: "relative", width: 154 },
+  ringStatGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  ringStats: { flex: 1, minWidth: 0 },
+  ringTitle: { fontSize: 18, fontWeight: "900", letterSpacing: 0, lineHeight: 23 },
   quickAction: { borderRadius: 20, borderWidth: 1, elevation: 3, marginRight: 10, minHeight: 126, padding: 12, shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.12, shadowRadius: 16, width: 124 },
   quickActionIcon: { alignItems: "center", borderRadius: 15, height: 42, justifyContent: "center", marginBottom: 10, width: 42 },
   quickActionText: { fontSize: 11.5, fontWeight: "700", letterSpacing: 0, lineHeight: 16, marginTop: 4 },
@@ -1915,6 +2583,9 @@ const styles = StyleSheet.create({
   secondaryButtonText: { fontSize: 14, fontWeight: "900", letterSpacing: 0 },
   sectionTitle: { fontSize: 20, fontWeight: "900", letterSpacing: 0, lineHeight: 25 },
   sectionTitleRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 18 },
+  selectedDayDate: { fontSize: 22, fontWeight: "900", letterSpacing: 0, lineHeight: 27 },
+  selectedDayRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginTop: 16 },
+  selectedDayStatus: { fontSize: 12, fontWeight: "900", letterSpacing: 0, lineHeight: 16, marginTop: 3, textTransform: "uppercase" },
   segment: { alignItems: "center", borderRadius: 999, flex: 1, minHeight: 38, justifyContent: "center" },
   segmentRow: { borderRadius: 999, flexDirection: "row", gap: 6, marginBottom: 12 },
   segmentText: { fontSize: 13, fontWeight: "900", letterSpacing: 0 },
@@ -1930,6 +2601,14 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 24, fontWeight: "900", letterSpacing: 0, lineHeight: 29 },
   sheetActionButton: { flex: 0, marginTop: 16 },
   sportRecord: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 14 },
+  snapshotAction: { alignItems: "center", flexDirection: "row", gap: 4, justifyContent: "center", minHeight: 42, paddingHorizontal: 10 },
+  snapshotActionText: { color: "#FFFFFF", flexShrink: 1, fontSize: 12, fontWeight: "900", letterSpacing: 0, lineHeight: 15 },
+  snapshotCard: { borderRadius: 22, borderWidth: 1, elevation: 4, flex: 1, minHeight: 150, overflow: "hidden", shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.12, shadowRadius: 18 },
+  snapshotIcon: { alignItems: "center", borderRadius: 14, height: 40, justifyContent: "center", marginBottom: 10, width: 40 },
+  snapshotLabel: { fontSize: 11.5, fontWeight: "800", letterSpacing: 0, lineHeight: 15 },
+  snapshotRow: { flexDirection: "row", gap: 12, marginTop: 14 },
+  snapshotTop: { flex: 1, padding: 14 },
+  snapshotValue: { fontSize: 20, fontWeight: "900", letterSpacing: 0, lineHeight: 25, marginTop: 4 },
   statusDot: { borderRadius: 999, height: 7, marginBottom: 8, width: 7 },
   statusItem: { borderRadius: 18, borderWidth: 1, elevation: 3, flex: 1, minHeight: 88, minWidth: 0, padding: 11, shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.1, shadowRadius: 16 },
   statusLabel: { fontSize: 10.5, fontWeight: "800", letterSpacing: 0, lineHeight: 13 },
