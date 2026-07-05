@@ -1,10 +1,27 @@
-import { PlaceholderScreen } from '@/components/FamPhaseOne';
+import type { JSX } from "react";
+import { StyleSheet, View } from "react-native";
 
-export default function HealthScreen() {
+import { HealthControlWidget } from "@/components/HealthControlWidget";
+import { PageShell } from "@/components/PageShell";
+
+export default function HealthScreen(): JSX.Element {
   return (
-    <PlaceholderScreen
-      title="Health"
-      body="Health will hold vitals, trends, and private check-ins after the shell is approved."
-    />
+    <PageShell title="Health">
+      <View style={styles.screen}>
+        <HealthControlWidget framed={false} title="Health Control" subtitle="Your modular health board" />
+      </View>
+    </PageShell>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    alignItems: "center",
+    flex: 1,
+    justifyContent: "flex-start",
+    paddingBottom: 128,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    width: "100%",
+  },
+});

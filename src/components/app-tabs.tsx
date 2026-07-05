@@ -1,13 +1,13 @@
 import { Tabs } from 'expo-router';
 
-import { FamGlassTabBar } from '@/components/FamPhaseOne';
+import { FloatingNavigationTabBar } from '@/components/navigation/FloatingNavigationTabBar';
 
 export default function AppTabs() {
   return (
     <Tabs
       initialRouteName="index"
       screenOptions={{ headerShown: false }}
-      tabBar={(props) => <FamGlassTabBar {...props} />}>
+      tabBar={(props) => <FloatingNavigationTabBar {...props} />}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="calendar" options={{ title: 'Calendar' }} />
       <Tabs.Screen name="scan" options={{ title: 'Scan' }} />

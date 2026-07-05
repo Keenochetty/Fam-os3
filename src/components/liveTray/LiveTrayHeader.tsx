@@ -54,7 +54,7 @@ function LiveTrayHeaderContent({ displayName }: { displayName: string }) {
             shadowColor: theme.shadow,
           },
         ]}>
-        <View style={[styles.headerContent, { paddingTop: insets.top + liveTraySpacing.sm }]}>
+        <View style={[styles.headerContent, { paddingTop: insets.top + liveTraySpacing.xs }]}>
           <LiveTrayIdentityHeader displayName={displayName} onPressBell={headerHaptic} />
         </View>
       </View>
@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     zIndex: 3,
   },
   headerContent: {
-    paddingBottom: 6,
+    paddingBottom: 4,
     paddingHorizontal: liveTrayHeaderMargin,
   },
 });

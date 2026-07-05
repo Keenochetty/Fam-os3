@@ -109,5 +109,5 @@ export function LiveTrayStack({
 }
 
 const styles = StyleSheet.create({
-  stack: { marginTop: -44, width: '100%', zIndex: 1 },
+  stack: { marginTop: -30, width: '100%', zIndex: 1 },
 });

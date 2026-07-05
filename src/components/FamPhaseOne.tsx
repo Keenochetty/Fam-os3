@@ -26,6 +26,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LiveTrayHeader } from '@/components/liveTray/LiveTrayHeader';
+import { PageShell } from '@/components/PageShell';
 import {
   alpha,
   FamRealm,
@@ -335,13 +336,12 @@ export function SmartHeaderActionCard({
 }
 
 export function PlaceholderScreen({ title, body }: { title: string; body: string }) {
-  const theme = getFamTheme(useColorScheme());
-
   return (
-    <View style={[styles.placeholderScreen, { backgroundColor: theme.background }]}>
-      <Text style={[styles.pageTitle, { color: theme.text }]}>{title}</Text>
+    <PageShell title={title}>
+      <View style={styles.placeholderScreen}>
       <PlaceholderCard title={`${title} comes next`} body={body} />
-    </View>
+      </View>
+    </PageShell>
   );
 }
 
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: famSpacing.md,
   },
   menuText: { fontSize: 15, fontWeight: '800' },
-  homeContent: { paddingBottom: 180, paddingHorizontal: famSpacing.xl, paddingTop: 340 },
+  homeContent: { paddingBottom: 180, paddingHorizontal: famSpacing.xl, paddingTop: 190 },
   scrollEnd: { height: 520 },
   placeholderCard: {
     borderRadius: famRadius.xl,
@@ -615,7 +615,7 @@ const styles = StyleSheet.create({
   placeholderHeader: { alignItems: 'center', flexDirection: 'row', gap: famSpacing.sm },
   placeholderTitle: { ...famTypography.cardTitle, flex: 1 },
   placeholderText: { ...famTypography.body, marginTop: 8 },
-  placeholderScreen: { flex: 1, paddingHorizontal: famSpacing.xl, paddingTop: 74 },
+  placeholderScreen: { flex: 1, paddingHorizontal: famSpacing.xl, paddingTop: famSpacing.xl },
   pageTitle: { ...famTypography.pageTitle, marginBottom: famSpacing.xl },
   aiWrapper: { alignSelf: 'center', position: 'absolute', zIndex: 40 },
   aiCapsule: {
