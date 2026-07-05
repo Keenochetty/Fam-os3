@@ -325,7 +325,7 @@ export const EXERCISES: ExerciseRecord[] = [
     equipment: ["Treadmill"],
     id: "ex_treadmill_run",
     intensityTag: "driven",
-    locations: ["gym"],
+    locations: ["gym", "home"],
     movementPattern: "run",
     muscles: [
       { muscle: "calves", role: "primary", side: "both", weight: 0.68 },
@@ -334,9 +334,26 @@ export const EXERCISES: ExerciseRecord[] = [
       { muscle: "gluteal", role: "secondary", side: "both", weight: 0.38 },
     ],
     name: "Treadmill Run",
-    safetyTags: ["running", "cardio", "treadmill"],
+    safetyTags: ["running", "cardio", "treadmill", "home-gym"],
     sportCarryover: "Soccer conditioning",
     thumbnailLabel: "TR",
+  },
+  {
+    category: "strength",
+    difficulty: "medium",
+    equipment: ["Dumbbell"],
+    id: "ex_romanian_deadlift",
+    intensityTag: "driven",
+    locations: ["home", "gym"],
+    movementPattern: "hinge",
+    muscles: [
+      { muscle: "hamstring", role: "primary", side: "both", weight: 0.9 },
+      { muscle: "gluteal", role: "primary", side: "both", weight: 0.72 },
+      { muscle: "lower-back", role: "stabilizer", side: "both", weight: 0.28 },
+    ],
+    name: "Romanian Deadlift",
+    safetyTags: ["strength", "legs", "hinge"],
+    thumbnailLabel: "RD",
   },
   {
     category: "strength",
@@ -434,6 +451,11 @@ export const MUSCLE_INTENSITIES: MuscleMapIntensity[] = [
   { intensity: 0.56, layer: "currentWorkout", muscle: "chest", side: "both", source: "workout", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.42, layer: "currentWorkout", muscle: "triceps", side: "both", source: "workout", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.32, layer: "soreness", muscle: "calves", side: "both", source: "userReport", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.44, layer: "pain", muscle: "knees", side: "left", source: "userReport", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.68, layer: "recovery", muscle: "chest", side: "both", source: "vitals", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.62, layer: "recovery", muscle: "triceps", side: "both", source: "vitals", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.7, layer: "currentWorkout", muscle: "abs", side: "both", source: "aiEstimate", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.54, layer: "currentWorkout", muscle: "deltoids", side: "both", source: "aiEstimate", updatedAt: "2026-07-05T08:00:00Z" },
 ];
 
 export const TODAY_METRICS: FitnessStat[] = [
@@ -482,7 +504,7 @@ export const RECENT_PEOPLE: SharedFitnessPerson[] = [
   { id: "group_family", initials: "FM", name: "Family Circle", relationship: "Family Group" },
 ];
 
-export const WORKOUT_FILTERS = ["All", "Home", "Gym", "No equipment", "Dumbbells", "Bands", "Beginner", "Low impact", "Legs", "Core", "Running"];
+export const WORKOUT_FILTERS = ["Home", "Gym", "No Equipment", "Dumbbells", "Treadmill", "Beginner", "Low Impact", "Pregnancy Safe", "Adaptive", "Kids", "Strength", "Cardio", "Mobility"];
 
 export function findExercise(exerciseId?: string): ExerciseRecord {
   return EXERCISES.find((exercise) => exercise.id === exerciseId) ?? EXERCISES[0];

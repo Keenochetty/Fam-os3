@@ -12,7 +12,7 @@ const LAYER_COLORS: Record<MuscleMapLayer, string> = {
   pain: "#FF4C4C",
   pbTargets: "#FFD54A",
   recovery: "#39D98A",
-  soreness: "#FF6B4A",
+  soreness: "#FF4C4C",
   sportImpact: "#45B8FF",
   undertrained: "#45B8FF",
   workload: "#FF7A3D",
@@ -33,6 +33,7 @@ export type FitnessMuscleMapProps = {
   activeLayer: MuscleMapLayer;
   gender: BodyMapGender;
   intensities: MuscleMapIntensity[];
+  mode?: "layer" | "overview";
   onLongPressMuscle?: (muscle: MuscleKey, side: MuscleSide) => void;
   onSelectMuscle?: (muscle: MuscleKey, side: MuscleSide) => void;
   selectedMuscles?: MuscleKey[];
@@ -67,38 +68,76 @@ function getRegionIntensity(region: FitnessMuscleMapRegion, activeLayer: MuscleM
   return Math.max(...relevant.map((item) => item.intensity));
 }
 
-function getRegionFill(region: FitnessMuscleMapRegion, activeLayer: MuscleMapLayer, intensities: MuscleMapIntensity[], selectedMuscles: MuscleKey[], theme: FitnessTheme): string {
+function getOverviewLayer(region: FitnessMuscleMapRegion, intensities: MuscleMapIntensity[]): MuscleMapLayer | null {
   if (!isMuscleKey(region.muscle)) {
-    return theme.textSecondary;
+    return null;
+  }
+
+  const layers: MuscleMapLayer[] = ["pain", "soreness", "workload", "recovery", "undertrained"];
+  const activeLayers = layers.filter((layer) => getRegionIntensity(region, layer, intensities) > 0);
+
+  return activeLayers[0] ?? null;
+}
+
+function getRegionFill(
+  region: FitnessMuscleMapRegion,
+  activeLayer: MuscleMapLayer,
+  intensities: MuscleMapIntensity[],
+  selectedMuscles: MuscleKey[],
+  theme: FitnessTheme,
+  mode: "layer" | "overview"
+): string {
+  if (!isMuscleKey(region.muscle)) {
+    return "#8B909E";
   }
 
   if (selectedMuscles.includes(region.muscle)) {
     return theme.realm;
   }
 
+  if (mode === "overview") {
+    const overviewLayer = getOverviewLayer(region, intensities);
+    return overviewLayer ? LAYER_COLORS[overviewLayer] : "#8B909E";
+  }
+
   if (getRegionIntensity(region, activeLayer, intensities) <= 0) {
-    return theme.elevated;
+    return "#8B909E";
   }
 
   return LAYER_COLORS[activeLayer];
 }
 
-function getRegionOpacity(region: FitnessMuscleMapRegion, activeLayer: MuscleMapLayer, intensities: MuscleMapIntensity[], selectedMuscles: MuscleKey[]): number {
+function getRegionOpacity(
+  region: FitnessMuscleMapRegion,
+  activeLayer: MuscleMapLayer,
+  intensities: MuscleMapIntensity[],
+  selectedMuscles: MuscleKey[],
+  mode: "layer" | "overview"
+): number {
   if (!isMuscleKey(region.muscle)) {
-    return 0.34;
+    return 0.42;
   }
 
   if (selectedMuscles.includes(region.muscle)) {
     return 0.98;
   }
 
+  if (mode === "overview") {
+    const overviewLayer = getOverviewLayer(region, intensities);
+    if (!overviewLayer) {
+      return 0.54;
+    }
+
+    return Math.max(0.72, Math.min(1, getRegionIntensity(region, overviewLayer, intensities)));
+  }
+
   const intensity = getRegionIntensity(region, activeLayer, intensities);
 
   if (intensity <= 0) {
-    return 0.44;
+    return 0.5;
   }
 
-  return Math.max(0.36, Math.min(0.96, intensity));
+  return Math.max(0.68, Math.min(0.98, intensity));
 }
 
 function getStroke(region: FitnessMuscleMapRegion, selectedMuscles: MuscleKey[], theme: FitnessTheme): string {
@@ -121,6 +160,7 @@ export function FitnessMuscleMap({
   activeLayer,
   gender,
   intensities,
+  mode = "layer",
   onLongPressMuscle,
   onSelectMuscle,
   selectedMuscles = [],
@@ -129,16 +169,23 @@ export function FitnessMuscleMap({
   view,
 }: FitnessMuscleMapProps): JSX.Element {
   const pathSet = getFitnessMuscleMapPathSet(gender, view);
-  const activeColor = LAYER_COLORS[activeLayer];
-  const activeCount = pathSet.regions.filter((region) => getRegionIntensity(region, activeLayer, intensities) > 0 || (isMuscleKey(region.muscle) && selectedMuscles.includes(region.muscle))).length;
+  const activeColor = mode === "overview" ? theme.realm : LAYER_COLORS[activeLayer];
+  const activeCount = pathSet.regions.filter((region) => {
+    if (!isMuscleKey(region.muscle)) {
+      return false;
+    }
+
+    return selectedMuscles.includes(region.muscle) || (mode === "overview" ? getOverviewLayer(region, intensities) !== null : getRegionIntensity(region, activeLayer, intensities) > 0);
+  }).length;
+  const mapLabel = mode === "overview" ? "Overview" : LAYER_LABELS[activeLayer];
 
   return (
-    <View accessibilityLabel={`${gender} ${view} ${LAYER_LABELS[activeLayer]} muscle heat map`} style={styles.wrap}>
+    <View accessibilityLabel={`${gender} ${view} ${mapLabel} muscle heat map`} style={styles.wrap}>
       <Svg height="100%" preserveAspectRatio="xMidYMid meet" viewBox={pathSet.viewBox} width="100%">
         <G>
           {pathSet.regions.map((region) => {
-            const fill = getRegionFill(region, activeLayer, intensities, selectedMuscles, theme);
-            const opacity = getRegionOpacity(region, activeLayer, intensities, selectedMuscles);
+            const fill = getRegionFill(region, activeLayer, intensities, selectedMuscles, theme, mode);
+            const opacity = getRegionOpacity(region, activeLayer, intensities, selectedMuscles, mode);
             const label = `${titleCase(region.muscle)} ${region.side}`;
 
             if (!isMuscleKey(region.muscle)) {
@@ -179,7 +226,7 @@ export function FitnessMuscleMap({
         <View pointerEvents="none" style={[styles.caption, { backgroundColor: theme.card }]}>
           <View style={[styles.captionDot, { backgroundColor: activeColor }]} />
           <Text style={[styles.captionText, { color: theme.textSecondary }]}>
-            {LAYER_LABELS[activeLayer]} - {activeCount} active areas
+            {mapLabel} - {activeCount} active areas
           </Text>
         </View>
       ) : null}
