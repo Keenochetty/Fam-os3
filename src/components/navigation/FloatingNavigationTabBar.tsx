@@ -1,5 +1,5 @@
-import type { JSX } from "react";
 import { usePathname } from "expo-router";
+import type { JSX } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
