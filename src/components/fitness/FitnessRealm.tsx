@@ -14,7 +14,6 @@ import {
   Footprints,
   HeartPulse,
   Medal,
-  Mic,
   Moon,
   MoreHorizontal,
   Pencil,
@@ -46,7 +45,6 @@ import {
   TODAY_METRICS,
   WORKOUT_FILTERS,
   findExercise,
-  findWorkout,
   type BodyMapGender,
   type BodyMapView,
   type ExerciseRecord,
@@ -71,8 +69,12 @@ export type FitnessRealmScreenId =
   | "exercises"
   | "exerciseDetail"
   | "heatMap"
+  | "onboarding"
+  | "programDetail"
+  | "resources"
   | "sports"
   | "sportsLog"
+  | "summary"
   | "rewards"
   | "ranks"
   | "share"
@@ -155,7 +157,7 @@ const PRIMARY_TABS: { label: string; route: FitnessRoute; screen: FitnessRealmSc
 ];
 
 const TRAINING_ACCENT = "#FF6B4A";
-const AI_ACCENT = "#6C4CFF";
+const SMART_ACCENT = "#6C4CFF";
 const READINESS_ACCENT = "#39D98A";
 const VITALS_ACCENT = "#45B8FF";
 const REWARD_ACCENT = "#FFD54A";
@@ -177,16 +179,7 @@ const SHARE_SHEET_ACTIONS: FitnessAction[] = [
 const REPLACE_SHEET_ACTIONS: FitnessAction[] = [
   { description: "Find a safer or better matched swap", icon: "search", route: "/health/fitness/exercises", title: "Replace Exercise" },
   { description: "Open the builder with today's targets", icon: "dumbbell", route: "/health/fitness/builder", title: "Edit Plan" },
-  { description: "Ask for a knee-friendly or home-friendly swap", icon: "sparkles", route: "/health/fitness/builder", title: "Ask AI To Swap" },
-];
-
-const AI_PROMPTS: { label: string; route: FitnessRoute }[] = [
-  { label: "Build legs for tomorrow", route: "/health/fitness/builder" },
-  { label: "Log 45 min soccer", route: "/health/fitness/sports-log" },
-  { label: "Swap squats for knee-friendly", route: "/health/fitness/exercises" },
-  { label: "Find home back exercises", route: "/health/fitness/exercises" },
-  { label: "Why upper body today?", route: "/health/fitness/progress" },
-  { label: "Plan with Jason on Saturday", route: "/health/fitness/share" },
+  { description: "Use your safety profile and equipment filters", icon: "shield", route: "/health/fitness/exercises", title: "Find Safer Swap" },
 ];
 
 const RESOURCES_PREVIEW: ResourcePreviewItem[] = [
@@ -206,7 +199,7 @@ const HEAT_MAP_LAYER_OPTIONS: { label: string; layer: MuscleMapLayer }[] = [
 ];
 
 const HEAT_MAP_LEGEND = [
-  { color: AI_ACCENT, label: "Selected" },
+  { color: SMART_ACCENT, label: "Selected" },
   { color: "#FF7A3D", label: "Loaded" },
   { color: "#FF4C4C", label: "Pain" },
   { color: READINESS_ACCENT, label: "Recovered" },
@@ -552,7 +545,7 @@ function getExerciseDetailContent(exercise: ExerciseRecord): {
     regressions: ["Reduce range", "Use support", "Lower the load", "Shorten the set"],
     safetyNotes: exercise.safetyTags.includes("pregnancy-aware")
       ? ["Pregnancy-aware option: keep intensity conversational.", "Avoid breath holding.", "Use support if balance changes.", "Stop for pain, dizziness, or pressure."]
-      : ["Choose an easier variation for kids or beginners.", "Use adaptive support when balance is limited.", "Avoid painful ranges.", "Ask AI or a coach if symptoms are unusual."],
+      : ["Choose an easier variation for kids or beginners.", "Use adaptive support when balance is limited.", "Avoid painful ranges.", "Ask a qualified coach or clinician if symptoms are unusual."],
   };
 }
 
@@ -626,14 +619,15 @@ function ScreenFrame({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { fitnessTheme } = useFitnessTheme();
-  const showPrimaryNav = screen !== "home";
+  const [sheet, setSheet] = useState<SheetState>(null);
 
   function navigate(route: FitnessRoute): void {
     tap();
     router.push(route as Href);
   }
 
-  const bottomPadding = Math.max(insets.bottom, 12) + (screen === "home" ? 254 : 176);
+  const bottomPadding = Math.max(insets.bottom, 12) + 248;
+  const navBottom = Math.max(insets.bottom, 12) + 92;
 
   return (
     <PageShell subtitle={subtitle ?? "Training, movement and recovery"} title={title ?? "Fitness"}>
@@ -642,35 +636,95 @@ function ScreenFrame({
           contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
           showsVerticalScrollIndicator={false}
         >
-          {showPrimaryNav ? <FitnessPrimaryNav activeScreen={screen} onNavigate={navigate} /> : null}
           {children}
         </ScrollView>
-        {screen === "home" ? <AICommandBar /> : null}
+        <FitnessBottomNav activeScreen={screen} bottom={navBottom} onNavigate={navigate} onStart={() => setSheet("start")} />
+        <FitnessBottomSheet sheet={sheet} onClose={() => setSheet(null)} />
       </View>
     </PageShell>
   );
 }
 
-function FitnessPrimaryNav({ activeScreen, onNavigate }: { activeScreen: FitnessRealmScreenId; onNavigate: (route: FitnessRoute) => void }): JSX.Element {
+function isFitnessTabActive(activeScreen: FitnessRealmScreenId, tabScreen: FitnessRealmScreenId): boolean {
+  if (tabScreen === "home") {
+    return activeScreen === "home";
+  }
+
+  if (tabScreen === "workouts") {
+    return ["workouts", "workoutDetail", "programDetail", "exercises", "exerciseDetail", "builder"].includes(activeScreen);
+  }
+
+  if (tabScreen === "focus") {
+    return ["focus", "freestyle", "sportsLog"].includes(activeScreen);
+  }
+
+  if (tabScreen === "progress") {
+    return [
+      "progress",
+      "summary",
+      "ranks",
+      "rewards",
+      "activityActiveMinutes",
+      "activitySteps",
+      "activityEnergy",
+      "vitalsReadiness",
+      "vitalsHeartRate",
+      "vitalsSleep",
+    ].includes(activeScreen);
+  }
+
+  return ["more", "heatMap", "resources", "sports", "share", "profile", "onboarding", "notifications"].includes(activeScreen);
+}
+
+function FitnessBottomNav({
+  activeScreen,
+  bottom,
+  onNavigate,
+  onStart,
+}: {
+  activeScreen: FitnessRealmScreenId;
+  bottom: number;
+  onNavigate: (route: FitnessRoute) => void;
+  onStart: () => void;
+}): JSX.Element {
   const { fitnessTheme } = useFitnessTheme();
 
   return (
-    <View style={[styles.primaryNav, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }]}>
+    <View pointerEvents="box-none" style={[styles.fitnessBottomNavWrap, { bottom }]}>
+      <View style={[styles.fitnessBottomNavTray, { backgroundColor: fitnessTheme.elevated, shadowColor: "#000000" }]}>
+        <View style={[styles.fitnessBottomNav, { backgroundColor: fitnessTheme.surface, borderColor: fitnessTheme.cardBorder }]}>
       {PRIMARY_TABS.map((tab) => {
-        const active = activeScreen === tab.screen;
+        const active = isFitnessTabActive(activeScreen, tab.screen);
+        const isStart = tab.screen === "focus";
+        const Icon = isStart ? Play : tab.screen === "workouts" ? Dumbbell : tab.screen === "progress" ? Activity : tab.screen === "more" ? MoreHorizontal : Flame;
 
         return (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             key={tab.label}
-            onPress={() => onNavigate(tab.route)}
-            style={[styles.primaryNavItem, active && { backgroundColor: fitnessTheme.realm }]}
+            onPress={() => {
+              if (isStart) {
+                tap();
+                onStart();
+                return;
+              }
+
+              onNavigate(tab.route);
+            }}
+            style={[
+              styles.fitnessBottomNavItem,
+              isStart && styles.fitnessBottomNavStart,
+              active && { backgroundColor: isStart ? TRAINING_ACCENT : fitnessTheme.realm },
+            ]}
           >
-            <Text style={[styles.primaryNavText, { color: active ? "#FFFFFF" : fitnessTheme.textSecondary }]}>{tab.label}</Text>
+            <Icon color={active ? "#FFFFFF" : fitnessTheme.textSecondary} size={isStart ? 20 : 17} />
+            <Text style={[styles.fitnessBottomNavText, { color: active ? "#FFFFFF" : fitnessTheme.textSecondary }]}>{tab.label}</Text>
           </Pressable>
         );
       })}
+        </View>
+      </View>
     </View>
   );
 }
@@ -892,7 +946,7 @@ function FitnessRingModule({ day }: { day: FitnessHomeDay }): JSX.Element {
           <View style={styles.ringStatGrid}>
             <MiniStat color={REWARD_ACCENT} label="Strength Rank" value="C" />
             <MiniStat color={TRAINING_ACCENT} label="Total Time" value={day.planItems.length ? "1h 30m" : "0m"} />
-            <MiniStat color={AI_ACCENT} label="Avg RPE" value={day.planItems.length ? "7" : "-"} />
+            <MiniStat color={SMART_ACCENT} label="Avg RPE" value={day.planItems.length ? "7" : "-"} />
             <MiniStat color={READINESS_ACCENT} label="Calories" value={day.planItems.length ? "1,240" : "-"} />
           </View>
         </View>
@@ -1049,16 +1103,16 @@ function SmartInsightBanner({ day }: { day: FitnessHomeDay }): JSX.Element {
     <Pressable
       accessibilityRole="button"
       onPress={() => router.push(day.insightRoute as Href)}
-      style={({ pressed }) => [styles.insightBanner, { backgroundColor: fitnessTheme.realmSoft, borderColor: `${AI_ACCENT}44` }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.insightBanner, { backgroundColor: fitnessTheme.realmSoft, borderColor: `${SMART_ACCENT}44` }, pressed && styles.pressed]}
     >
-      <View style={[styles.insightIcon, { backgroundColor: `${AI_ACCENT}24` }]}>
-        <Sparkles color={AI_ACCENT} size={20} />
+      <View style={[styles.insightIcon, { backgroundColor: `${SMART_ACCENT}24` }]}>
+        <Sparkles color={SMART_ACCENT} size={20} />
       </View>
       <View style={styles.flexOne}>
         <Text style={[styles.insightText, { color: fitnessTheme.text }]}>{day.insight}</Text>
-        <Text style={[styles.insightAction, { color: AI_ACCENT }]}>{day.insightAction}</Text>
+        <Text style={[styles.insightAction, { color: SMART_ACCENT }]}>{day.insightAction}</Text>
       </View>
-      <ChevronRight color={AI_ACCENT} size={18} />
+      <ChevronRight color={SMART_ACCENT} size={18} />
     </Pressable>
   );
 }
@@ -1242,7 +1296,7 @@ function ResourcesPreview(): JSX.Element {
           <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>Learn & Improve</Text>
           <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Form guides, recovery, sports and tips.</Text>
         </View>
-        <Sparkles color={AI_ACCENT} size={24} />
+        <Sparkles color={SMART_ACCENT} size={24} />
       </View>
       <View style={styles.resourcePreviewList}>
         {RESOURCES_PREVIEW.map((resource) => (
@@ -1280,80 +1334,6 @@ function FitnessToast({ message, tone = "success" }: { message: string | null; t
   return (
     <View pointerEvents="none" style={[styles.fitnessToast, { backgroundColor: tone === "success" ? fitnessTheme.success : fitnessTheme.danger }]}>
       <Text style={styles.toastText}>{message}</Text>
-    </View>
-  );
-}
-
-function AICommandBar(): JSX.Element {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { fitnessTheme } = useFitnessTheme();
-  const [open, setOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-
-  function openPrompt(route: FitnessRoute): void {
-    tap();
-    setOpen(false);
-    router.push(route as Href);
-  }
-
-  return (
-    <View pointerEvents="box-none" style={[styles.aiDock, { bottom: Math.max(insets.bottom, 12) + 86 }]}>
-      <FitnessToast message={toast} />
-      <View style={[styles.aiCommandBar, { backgroundColor: fitnessTheme.surface, borderColor: `${AI_ACCENT}55`, shadowColor: fitnessTheme.realmGlow }]}>
-        <Pressable
-          accessibilityRole="search"
-          onPress={() => {
-            tap();
-            setOpen(true);
-          }}
-          style={({ pressed }) => [styles.aiInputShell, pressed && styles.pressed]}
-        >
-          <Sparkles color={AI_ACCENT} size={18} />
-          <Text numberOfLines={1} style={[styles.aiPlaceholder, { color: fitnessTheme.textSecondary }]}>Ask AI to plan, log, swap or explain...</Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel="Start AI voice input"
-          accessibilityRole="button"
-          onPress={() => {
-            tap();
-            setToast("Voice input ready");
-          }}
-          style={[styles.aiIconButton, { backgroundColor: fitnessTheme.realmSoft }]}
-        >
-          <Mic color={AI_ACCENT} size={18} />
-        </Pressable>
-      </View>
-      <Modal animationType="slide" onRequestClose={() => setOpen(false)} transparent visible={open}>
-        <Pressable onPress={() => setOpen(false)} style={styles.sheetScrim} />
-        <View style={[styles.sheet, { backgroundColor: fitnessTheme.surface, borderColor: fitnessTheme.cardBorder }]}>
-          <View style={[styles.sheetHandle, { backgroundColor: fitnessTheme.cardBorder }]} />
-          <Text style={[styles.sheetTitle, { color: fitnessTheme.text }]}>Ask Fitness AI</Text>
-          <Text style={[styles.sheetSubtitle, { color: fitnessTheme.textSecondary }]}>Choose a prompt or type a plan, log, swap, or explanation request.</Text>
-          <View style={[styles.searchBox, { borderColor: `${AI_ACCENT}44` }]}>
-            <Sparkles color={AI_ACCENT} size={18} />
-            <TextInput
-              onSubmitEditing={() => openPrompt("/health/fitness/builder")}
-              placeholder="Ask AI to plan, log, swap or explain..."
-              placeholderTextColor={fitnessTheme.textSecondary}
-              style={[styles.searchInput, { color: fitnessTheme.text }]}
-            />
-          </View>
-          <View style={styles.aiPromptList}>
-            {AI_PROMPTS.map((prompt) => (
-              <Pressable
-                accessibilityRole="button"
-                key={prompt.label}
-                onPress={() => openPrompt(prompt.route)}
-                style={({ pressed }) => [styles.aiPromptChip, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }, pressed && styles.pressed]}
-              >
-                <Text style={[styles.aiPromptText, { color: fitnessTheme.text }]}>{prompt.label}</Text>
-                <ChevronRight color={fitnessTheme.muted} size={17} />
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -1401,13 +1381,125 @@ function HomeScreenContent(): JSX.Element {
   );
 }
 
+function ContextTabs({ onSelect, tabs, value }: { onSelect: (value: string) => void; tabs: string[]; value: string }): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
+      <View style={styles.contextTabRow}>
+        {tabs.map((tab) => {
+          const active = tab === value;
+
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              key={tab}
+              onPress={() => {
+                tap();
+                onSelect(tab);
+              }}
+              style={[styles.contextTab, { backgroundColor: active ? fitnessTheme.realm : fitnessTheme.card, borderColor: active ? fitnessTheme.realm : fitnessTheme.cardBorder }]}
+            >
+              <Text style={[styles.contextTabText, { color: active ? "#FFFFFF" : fitnessTheme.textSecondary }]}>{tab}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
 function WorkoutsScreenContent(): JSX.Element {
+  const router = useRouter();
+  const { fitnessTheme } = useFitnessTheme();
+  const [tab, setTab] = useState("Current");
+  const savedPrograms = [
+    { description: "3 days/week | Home/Gym", title: "Leg Day Builder" },
+    { description: "6 days/week | Gym", title: "Push Pull Legs" },
+    { description: "15 min | Recovery", title: "Mobility Reset" },
+  ];
+  const sharedPrograms = [
+    { description: "Jason | Private plan | Sat, Sep 25", title: "Jason's Upper Body Plan" },
+    { description: "Sarah | Running friend | Repeat weekly", title: "Sarah's Running Week" },
+    { description: "Family Circle | Group | Weekend", title: "Family Weekend Walk" },
+  ];
+
   return (
     <>
-      <SectionTitle title="Workout Plans" />
-      {FITNESS_WORKOUTS.map((workout) => <WorkoutCard key={workout.id} workout={workout} />)}
-      <SectionTitle title="Exercise Library" />
-      <ExerciseList compact />
+      <SectionTitle title="Workouts" />
+      <ContextTabs onSelect={setTab} tabs={["Current", "Saved", "Shared", "Library"]} value={tab} />
+
+      {tab === "Current" ? (
+        <>
+          <Card onPress={() => router.push("/health/fitness/program-detail" as Href)}>
+            <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Current Plan</Text>
+            <Text style={[styles.detailTitle, { color: fitnessTheme.text, textAlign: "left" }]}>Upper Body Strength</Text>
+            <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>3 days per week | Home</Text>
+            <View style={[styles.progressTrack, { backgroundColor: fitnessTheme.elevated }]}>
+              <View style={[styles.progressFill, { backgroundColor: TRAINING_ACCENT, width: "67%" }]} />
+            </View>
+            <View style={styles.tagRow}>
+              <Tag color={READINESS_ACCENT}>4 of 6 workouts</Tag>
+              <Tag color={TRAINING_ACCENT}>67%</Tag>
+              <Tag>40 min next</Tag>
+            </View>
+          </Card>
+          <SectionTitle title="Next Workout" />
+          <WorkoutCard workout={{ ...FITNESS_WORKOUTS[0], description: "Sat, Sep 25 | 40 min | Gym", title: "Back & Biceps" }} />
+          <SectionTitle title="Recent Workouts" />
+          <WorkoutCard workout={{ ...FITNESS_WORKOUTS[0], description: "Today | 45 min | Completed", progress: 1, title: "Push Day" }} />
+          <WorkoutCard workout={{ ...FITNESS_WORKOUTS[1], description: "Wed, Sep 22 | 50 min | Completed", progress: 1, title: "Leg Day" }} />
+        </>
+      ) : null}
+
+      {tab === "Saved" ? (
+        <>
+          {savedPrograms.map((program) => (
+            <Card key={program.title}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.cardHeaderCopy}>
+                  <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>{program.title}</Text>
+                  <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>{program.description}</Text>
+                </View>
+                <Dumbbell color={TRAINING_ACCENT} size={24} />
+              </View>
+              <View style={styles.exerciseCardActions}>
+                {["Start", "Edit", "Duplicate", "Share", "Delete"].map((action) => (
+                  <Pressable accessibilityRole="button" key={action} onPress={() => router.push((action === "Share" ? "/health/fitness/share" : "/health/fitness/builder") as Href)} style={[styles.inlineButton, { borderColor: fitnessTheme.cardBorder }]}>
+                    <Text style={[styles.inlineButtonText, { color: action === "Delete" ? fitnessTheme.danger : fitnessTheme.text }]}>{action}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          ))}
+        </>
+      ) : null}
+
+      {tab === "Shared" ? (
+        <>
+          {sharedPrograms.map((program) => (
+            <Card key={program.title}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.cardHeaderCopy}>
+                  <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>{program.title}</Text>
+                  <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>{program.description}</Text>
+                </View>
+                <Users color={fitnessTheme.realm} size={24} />
+              </View>
+              <View style={styles.exerciseCardActions}>
+                {["Accept", "Decline", "Save"].map((action) => (
+                  <Pressable accessibilityRole="button" key={action} onPress={() => tap()} style={[styles.inlineButton, { borderColor: fitnessTheme.cardBorder }]}>
+                    <Text style={[styles.inlineButtonText, { color: action === "Decline" ? fitnessTheme.danger : fitnessTheme.realm }]}>{action}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          ))}
+        </>
+      ) : null}
+
+      {tab === "Library" ? <ExerciseList compact showControls /> : null}
     </>
   );
 }
@@ -1441,21 +1533,57 @@ function FocusScreenContent(): JSX.Element {
 
   return (
     <>
-      <Card>
-        <Text style={[styles.focusTimer, { color: fitnessTheme.text }]}>18:42</Text>
-        <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary, textAlign: "center" }]}>Current exercise: Push-up - Set 2 of 4</Text>
+      <Card style={styles.featureCard}>
+        <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary, textAlign: "center" }]}>Back Day | 2 of 6 exercises</Text>
+        <Text style={[styles.detailTitle, { color: fitnessTheme.text }]}>Barbell Row</Text>
+        <View style={[styles.exerciseVideo, { backgroundColor: fitnessTheme.realmSoft }]}>
+          <Play color={fitnessTheme.realm} fill={fitnessTheme.realm} size={46} />
+          <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Video thumbnail | Form guide</Text>
+        </View>
+        <Text style={[styles.focusTimer, { color: fitnessTheme.text }]}>00:45</Text>
+        <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary, textAlign: "center" }]}>Rest Time | Set 2 of 4 | 10 reps | 80kg</Text>
         <View style={styles.focusControls}>
-          <Pressable style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
-            <Timer color={fitnessTheme.text} size={18} />
-            <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>Rest</Text>
-          </Pressable>
-          <Pressable style={[styles.primaryButton, { backgroundColor: fitnessTheme.realm }]}>
-            <Play color="#FFFFFF" size={18} />
+          {["Pause", "Add 15 sec", "Skip Rest"].map((action) => (
+            <Pressable accessibilityRole="button" key={action} onPress={() => tap()} style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
+              <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>{action}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={styles.focusControls}>
+          <Pressable accessibilityRole="button" onPress={() => tap()} style={[styles.primaryButton, { backgroundColor: TRAINING_ACCENT }]}>
+            <Check color="#FFFFFF" size={18} />
             <Text style={styles.primaryButtonText}>Complete Set</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setSheet("replace")} style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
+            <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>Swap</Text>
           </Pressable>
         </View>
         <Pressable accessibilityRole="button" onPress={() => setSheet("pain")} style={[styles.hurtsButton, { borderColor: fitnessTheme.danger }]}>
-          <Text style={[styles.hurtsButtonText, { color: fitnessTheme.danger }]}>This hurts</Text>
+          <Text style={[styles.hurtsButtonText, { color: fitnessTheme.danger }]}>This Hurts</Text>
+        </Pressable>
+      </Card>
+      <Card>
+        <SectionTitle title="Set Table" />
+        {["1 | 80kg | 10 reps | RPE 7 | done", "2 | 80kg | 10 reps | RPE 8 | current", "3 | 85kg | 8 reps | RPE 8", "4 | 85kg | 8 reps | RPE 9"].map((row) => (
+          <View key={row} style={styles.metricRow}>
+            <Text style={[styles.metricLabel, { color: fitnessTheme.text }]}>{row}</Text>
+          </View>
+        ))}
+        <View style={styles.builderFieldGrid}>
+          {[
+            ["Elapsed", "20:15"],
+            ["Volume", "6,240kg"],
+            ["Avg HR", "138bpm"],
+            ["Calories", "312"],
+          ].map(([label, value]) => (
+            <View key={label} style={[styles.builderField, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }]}>
+              <Text style={[styles.builderFieldLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+              <Text style={[styles.builderFieldValue, { color: fitnessTheme.text }]}>{value}</Text>
+            </View>
+          ))}
+        </View>
+        <Pressable accessibilityRole="button" onPress={() => setSheet("hero")} style={[styles.primaryButton, { backgroundColor: fitnessTheme.realm, marginTop: 16 }]}>
+          <Text style={styles.primaryButtonText}>End Workout</Text>
         </Pressable>
       </Card>
       <HeatMapCard />
@@ -1963,17 +2091,83 @@ function MuscleDetailSheet({ muscle, onClose, side }: { muscle: MuscleKey | null
 }
 
 function ProgressScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+  const [tab, setTab] = useState("Week");
+  const monthStates = ["completed", "planned rest", "missed", "sport", "recovery", "PB day"];
+  const ranks = [
+    ["Strength", "C"],
+    ["Speed", "D"],
+    ["Endurance", "C"],
+    ["Flexibility", "D"],
+    ["Power", "C"],
+    ["Skill", "B"],
+    ["Recovery", "B"],
+    ["All-round", "C"],
+  ];
+
   return (
     <>
-      <RewardsCard />
-      <Card>
-        <SectionTitle title="Rank Identity" />
-        <View style={styles.rankPanel}>
-          <Shield color="#FFD54A" size={56} />
-          <Text style={styles.rankLarge}>{REWARD_PROGRESS.rank.rank}</Text>
-        </View>
-      </Card>
-      <WorkoutCard workout={FITNESS_WORKOUTS[1]} />
+      <SectionTitle title="Progress" />
+      <ContextTabs onSelect={setTab} tabs={["Week", "Month", "Ranks", "Rewards"]} value={tab} />
+      {tab === "Week" ? (
+        <>
+          <Card>
+            <SectionTitle title="Week Summary" />
+            <View style={styles.builderFieldGrid}>
+              {[
+                ["Current streak", `${REWARD_PROGRESS.streak.current}`],
+                ["Longest streak", `${REWARD_PROGRESS.streak.longest}`],
+                ["Total workouts", "124"],
+                ["Protected rest", "2 days"],
+              ].map(([label, value]) => (
+                <View key={label} style={[styles.builderField, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }]}>
+                  <Text style={[styles.builderFieldLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+                  <Text style={[styles.builderFieldValue, { color: fitnessTheme.text }]}>{value}</Text>
+                </View>
+              ))}
+            </View>
+          </Card>
+          <RewardsCard />
+        </>
+      ) : null}
+      {tab === "Month" ? (
+        <Card>
+          <SectionTitle title="Month Calendar States" />
+          <View style={styles.tagRow}>
+            {monthStates.map((state) => <Tag color={state === "missed" ? fitnessTheme.danger : undefined} key={state}>{state}</Tag>)}
+          </View>
+          <Text style={[styles.privacyText, { color: fitnessTheme.textSecondary, marginTop: 14 }]}>Calendar-style month view will use completed, rest, missed, sport, recovery, and PB day markers.</Text>
+        </Card>
+      ) : null}
+      {tab === "Ranks" ? (
+        <Card>
+          <SectionTitle title="Ranks" />
+          <View style={styles.builderFieldGrid}>
+            {ranks.map(([label, value]) => (
+              <View key={label} style={[styles.builderField, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }]}>
+                <Text style={[styles.builderFieldLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+                <Text style={[styles.builderFieldValue, { color: fitnessTheme.warning }]}>{value}</Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : null}
+      {tab === "Rewards" ? (
+        <>
+          <RewardsCard />
+          {["Consistency Pro", "Push Day Master", "First Sport Log", "Personal Best", "Recovery Discipline"].map((reward) => (
+            <Card key={reward}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.cardHeaderCopy}>
+                  <Text style={[styles.cardTitle, { color: fitnessTheme.text }]}>{reward}</Text>
+                  <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>Badge progress and unlock history.</Text>
+                </View>
+                <Trophy color={fitnessTheme.warning} size={24} />
+              </View>
+            </Card>
+          ))}
+        </>
+      ) : null}
     </>
   );
 }
@@ -1986,6 +2180,9 @@ function MoreScreenContent(): JSX.Element {
     <>
       {[
         ["Profile", "/health/fitness/profile", "Safety, body map, goals and units"],
+        ["Resources", "/health/fitness/resources", "Form guides, recovery, sports and tips"],
+        ["Onboarding", "/health/fitness/onboarding", "Training setup, safety and equipment"],
+        ["Summary", "/health/fitness/summary", "Completion stats, rewards and heat-map update"],
         ["Exercises", "/health/fitness/exercises", "Search, filter and inspect exercises"],
         ["Heat Map", "/health/fitness/heat-map", "Workload, soreness, pain and recovery layers"],
         ["Sharing", "/health/fitness/share", "Choose what is visible before sharing"],
@@ -2128,9 +2325,9 @@ function ExerciseDetailScreenContent(): JSX.Element {
             <Plus color="#FFFFFF" size={17} />
             <Text style={styles.primaryButtonText}>Add to Workout</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setToast("AI check queued for your profile.")} style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
-            <Sparkles color={fitnessTheme.realm} size={17} />
-            <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>Ask AI if this is right for me</Text>
+          <Pressable accessibilityRole="button" onPress={() => setToast("Safety notes opened for your profile.")} style={[styles.secondaryButton, { borderColor: fitnessTheme.cardBorder }]}>
+            <Shield color={fitnessTheme.realm} size={17} />
+            <Text style={[styles.secondaryButtonText, { color: fitnessTheme.text }]}>Check safety notes</Text>
           </Pressable>
         </View>
       </Card>
@@ -2166,26 +2363,310 @@ function ExerciseEducationCard({ items, title }: { items: string[]; title: strin
 
 function ShareScreenContent(): JSX.Element {
   const { fitnessTheme } = useFitnessTheme();
+  const [step, setStep] = useState("People");
+  const contentByStep: Record<string, string[]> = {
+    People: RECENT_PEOPLE.map((person) => `${person.name} | ${person.relationship}`),
+    Action: ["Share Program", "Build Plan Together", "Schedule Shared Workout", "Send Challenge", "Share Progress Summary"],
+    Content: ["Current Plan", "Saved Program", "Single Workout", "Freestyle Template", "Sport Session"],
+    Schedule: ["Today", "Tomorrow", "This weekend", "Pick date", "Repeat weekly"],
+    Privacy: ["Shared: title, exercises, schedule, public notes", "Hidden: private notes, weight, heart rate, pain logs, medical flags"],
+  };
 
   return (
     <>
+      <ContextTabs onSelect={setStep} tabs={["People", "Action", "Content", "Schedule", "Privacy"]} value={step} />
       <Card>
-        <SectionTitle title="Choose Person" />
-        {RECENT_PEOPLE.map((person) => (
-          <View key={person.id} style={styles.sharePersonRow}>
-            <View style={styles.personAvatar}><Text style={styles.personAvatarText}>{person.initials}</Text></View>
-            <View style={styles.flexOne}>
-              <Text style={[styles.moreTitle, { color: fitnessTheme.text }]}>{person.name}</Text>
-              <Text style={[styles.moreDescription, { color: fitnessTheme.textSecondary }]}>{person.relationship}</Text>
+        <SectionTitle title={step === "People" ? "Who are you planning with?" : step} />
+        {contentByStep[step].map((item) => (
+          <Pressable accessibilityRole="button" key={item} onPress={() => tap()} style={styles.sharePersonRow}>
+            <View style={[styles.personAvatar, { backgroundColor: fitnessTheme.realmSoft, borderColor: fitnessTheme.cardBorder }]}>
+              <Text style={[styles.personAvatarText, { color: fitnessTheme.realm }]}>{item.slice(0, 2).toUpperCase()}</Text>
             </View>
-            <Tag>Plan</Tag>
-          </View>
+            <View style={styles.flexOne}>
+              <Text style={[styles.moreTitle, { color: fitnessTheme.text }]}>{item.split(" | ")[0]}</Text>
+              <Text style={[styles.moreDescription, { color: fitnessTheme.textSecondary }]}>{item.split(" | ")[1] ?? "Tap to choose"}</Text>
+            </View>
+            <ChevronRight color={fitnessTheme.muted} size={18} />
+          </Pressable>
         ))}
       </Card>
       <Card>
         <SectionTitle title="Privacy Confirmation" />
         <Text style={[styles.privacyText, { color: fitnessTheme.textSecondary }]}>Shared by default: program title, exercises, schedule and public notes. Hidden by default: weight, heart rate, pain logs, private notes, body measurements and medical flags.</Text>
+        <Pressable accessibilityRole="button" onPress={() => tap()} style={[styles.primaryButton, { backgroundColor: fitnessTheme.realm, marginTop: 16 }]}>
+          <Share2 color="#FFFFFF" size={17} />
+          <Text style={styles.primaryButtonText}>Share Plan</Text>
+        </Pressable>
       </Card>
+    </>
+  );
+}
+
+function ProgramDetailScreenContent(): JSX.Element {
+  const router = useRouter();
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <>
+      <WorkoutCard workout={{ ...FITNESS_WORKOUTS[0], description: "3 days/week | 4 weeks | Home/Gym", progress: 0.67 }} />
+      <Card>
+        <SectionTitle title="Cycle Stats" />
+        <View style={styles.builderFieldGrid}>
+          {[
+            ["Workouts", "4 / 6"],
+            ["Current week", "2"],
+            ["Next workout", "Back & Biceps"],
+            ["Estimated time", "40 min"],
+          ].map(([label, value]) => (
+            <View key={label} style={[styles.builderField, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }]}>
+              <Text style={[styles.builderFieldLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+              <Text style={[styles.builderFieldValue, { color: fitnessTheme.text }]}>{value}</Text>
+            </View>
+          ))}
+        </View>
+      </Card>
+      <DailyPlanList day={buildFitnessHomeDay(new Date(), 4, new Date())} onReplace={() => router.push("/health/fitness/exercises" as Href)} onToast={() => undefined} />
+      <Card>
+        <SectionTitle title="Actions" />
+        <View style={styles.exerciseCardActions}>
+          {[
+            ["Start next workout", "/health/fitness/focus"],
+            ["Edit plan", "/health/fitness/builder"],
+            ["Share", "/health/fitness/share"],
+            ["Pause program", "/health/fitness/workouts"],
+            ["Restart program", "/health/fitness/builder"],
+          ].map(([label, route]) => (
+            <Pressable accessibilityRole="button" key={label} onPress={() => router.push(route as Href)} style={[styles.inlineButton, { borderColor: fitnessTheme.cardBorder }]}>
+              <Text style={[styles.inlineButtonText, { color: fitnessTheme.text }]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+    </>
+  );
+}
+
+function WorkoutSummaryScreenContent(): JSX.Element {
+  const router = useRouter();
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <>
+      <Card style={styles.featureCard}>
+        <View style={styles.rankPanel}>
+          <Trophy color={fitnessTheme.warning} size={52} />
+          <Text style={[styles.detailTitle, { color: fitnessTheme.text }]}>Upper Body Strength Completed</Text>
+          <Text style={[styles.detailSummary, { color: fitnessTheme.textSecondary }]}>Reward unlocked: Push Day Master</Text>
+        </View>
+      </Card>
+      <Card>
+        <SectionTitle title="Workout Stats" />
+        <View style={styles.builderFieldGrid}>
+          {[
+            ["Duration", "47 min"],
+            ["Exercises", "6/6"],
+            ["Sets", "18"],
+            ["Volume", "12,480kg"],
+            ["Calories", "312"],
+            ["Avg HR", "138bpm"],
+            ["PBs", "2"],
+            ["Streak", "Day 13"],
+          ].map(([label, value]) => (
+            <View key={label} style={[styles.builderField, { backgroundColor: fitnessTheme.card, borderColor: fitnessTheme.cardBorder }]}>
+              <Text style={[styles.builderFieldLabel, { color: fitnessTheme.textSecondary }]}>{label}</Text>
+              <Text style={[styles.builderFieldValue, { color: fitnessTheme.text }]}>{value}</Text>
+            </View>
+          ))}
+        </View>
+      </Card>
+      <HeatMapCard compact />
+      <Card>
+        <View style={styles.exerciseCardActions}>
+          {[
+            ["Save Session", "/health/fitness/progress"],
+            ["Share Result", "/health/fitness/share"],
+            ["View Heat Map", "/health/fitness/heat-map"],
+          ].map(([label, route]) => (
+            <Pressable accessibilityRole="button" key={label} onPress={() => router.push(route as Href)} style={[styles.primaryButton, { backgroundColor: label === "Save Session" ? TRAINING_ACCENT : fitnessTheme.realm }]}>
+              <Text style={styles.primaryButtonText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+    </>
+  );
+}
+
+function ResourcesScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+  const [topic, setTopic] = useState("Form");
+  const resources = [
+    ["Power Moves: Targeted Training for Peak Performance", "Gym | Strength | Breaking Muscle"],
+    ["Stretch & Recover", "Mobility | Full Body | Video | 33:50"],
+    ["Pregnancy-Safe Strength Basics", "Pregnancy | Gentle | Safety"],
+    ["Adaptive Home Back Exercises", "Adaptive | Home | Strength"],
+  ];
+
+  return (
+    <>
+      <View style={[styles.searchBox, { borderColor: fitnessTheme.cardBorder }]}>
+        <Search color={fitnessTheme.textSecondary} size={18} />
+        <TextInput placeholder="Find form guide, recovery, sport or exercise..." placeholderTextColor={fitnessTheme.textSecondary} style={[styles.searchInput, { color: fitnessTheme.text }]} />
+      </View>
+      <ContextTabs onSelect={setTopic} tabs={["Form", "Recovery", "Strength", "Mobility", "Sports", "Pregnancy", "Adaptive", "Kids"]} value={topic} />
+      {resources.map(([title, meta]) => (
+        <Card key={title}>
+          <View style={[styles.exerciseVideoThumb, { backgroundColor: fitnessTheme.realmSoft }]}>
+            <Text style={[styles.exerciseVideoThumbText, { color: fitnessTheme.realm }]}>{title.slice(0, 2).toUpperCase()}</Text>
+            <View style={[styles.exerciseVideoPlay, { backgroundColor: fitnessTheme.realm }]}>
+              <Play color="#FFFFFF" fill="#FFFFFF" size={18} />
+            </View>
+          </View>
+          <Text style={[styles.cardTitle, { color: fitnessTheme.text, marginTop: 12 }]}>{title}</Text>
+          <Text style={[styles.cardSubtitle, { color: fitnessTheme.textSecondary }]}>{meta}</Text>
+        </Card>
+      ))}
+    </>
+  );
+}
+
+function SportsScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <>
+      <SportCard />
+      <Card>
+        <SectionTitle title="Recent Sessions" />
+        {["Soccer match | Win | 90 min | Midfielder", "Practice | 60 min | RPE 6", "Family weekend walk | 45 min | Recovery"].map((item) => (
+          <View key={item} style={styles.metricRow}>
+            <Text style={[styles.metricLabel, { color: fitnessTheme.text }]}>{item}</Text>
+          </View>
+        ))}
+      </Card>
+      <MetricRows />
+    </>
+  );
+}
+
+function SportsLogScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+  const [toast, setToast] = useState<string | null>(null);
+
+  return (
+    <>
+      <Card>
+        <SectionTitle title="Log Sport" />
+        {["Sport: Soccer", "Type: Match / practice / casual / tournament", "Result: win / loss / draw", "Duration: 90 min", "Position: Midfielder", "Intensity: RPE 7", "Body areas affected: Quads, calves"].map((item) => (
+          <View key={item} style={styles.metricRow}>
+            <Text style={[styles.metricLabel, { color: fitnessTheme.text }]}>{item}</Text>
+          </View>
+        ))}
+        <Pressable accessibilityRole="button" onPress={() => setToast("Sport logged")} style={[styles.primaryButton, { backgroundColor: TRAINING_ACCENT, marginTop: 14 }]}>
+          <Trophy color="#FFFFFF" size={17} />
+          <Text style={styles.primaryButtonText}>Log Sport</Text>
+        </Pressable>
+      </Card>
+      <FitnessToast message={toast} />
+    </>
+  );
+}
+
+function ProfileScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+  const sections = ["Profile", "Goals", "Safety", "Equipment", "Training locations", "Coach intensity", "Units", "Privacy", "Notifications", "Connected devices"];
+
+  return (
+    <>
+      <Card>
+        <SectionTitle title="Fitness Profile" />
+        <Text style={[styles.privacyText, { color: fitnessTheme.textSecondary }]}>Update onboarding choices, safety settings, equipment, units, privacy, and body map preference.</Text>
+      </Card>
+      {sections.map((section) => (
+        <Card key={section}>
+          <View style={styles.cardHeaderRow}>
+            <View style={styles.cardHeaderCopy}>
+              <Text style={[styles.moreTitle, { color: fitnessTheme.text }]}>{section}</Text>
+              <Text style={[styles.moreDescription, { color: fitnessTheme.textSecondary }]}>{section === "Safety" ? "Injury, pregnancy, adaptive, medical, child, older adult support." : "Tap to review and update."}</Text>
+            </View>
+            <ChevronRight color={fitnessTheme.muted} size={18} />
+          </View>
+        </Card>
+      ))}
+    </>
+  );
+}
+
+function OnboardingScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+  const steps = [
+    ["Who is training?", "Me, family member, child, friend, or group"],
+    ["Interests", "Strength, yoga, soccer, boxing, running, pregnancy, adaptive"],
+    ["Safety", "None, injury, pregnancy/postpartum, disability, child, older adult"],
+    ["Location", "Home, gym, outside, sport field, chair/bed, mixed"],
+    ["Equipment", "None, dumbbells, bands, machines, barbell, treadmill, bike"],
+    ["Coach style", "Gentle, Normal, Driven, Beast Mode, Insane"],
+  ];
+
+  return (
+    <>
+      <Card style={styles.featureCard}>
+        <Text style={[styles.detailTitle, { color: fitnessTheme.text }]}>Your Fitness Realm is ready</Text>
+        <Text style={[styles.detailSummary, { color: fitnessTheme.textSecondary }]}>Fast setup with deeper forms only when needed.</Text>
+      </Card>
+      {steps.map(([title, description], index) => (
+        <Card key={title}>
+          <View style={styles.cardHeaderRow}>
+            <View style={[styles.educationIndex, { backgroundColor: fitnessTheme.realmSoft }]}>
+              <Text style={[styles.educationIndexText, { color: fitnessTheme.realm }]}>{index + 1}</Text>
+            </View>
+            <View style={styles.cardHeaderCopy}>
+              <Text style={[styles.moreTitle, { color: fitnessTheme.text }]}>{title}</Text>
+              <Text style={[styles.moreDescription, { color: fitnessTheme.textSecondary }]}>{description}</Text>
+            </View>
+          </View>
+        </Card>
+      ))}
+    </>
+  );
+}
+
+function FreestyleLogScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+  const [toast, setToast] = useState<string | null>(null);
+
+  return (
+    <>
+      <Card>
+        <SectionTitle title="Freestyle Log" />
+        {["What you did", "Duration", "Intensity", "Exercises", "Notes", "Body areas affected"].map((field) => (
+          <TextInput key={field} placeholder={field} placeholderTextColor={fitnessTheme.textSecondary} style={[styles.input, { borderColor: fitnessTheme.cardBorder, color: fitnessTheme.text, marginTop: 10 }]} />
+        ))}
+        <Pressable accessibilityRole="button" onPress={() => setToast("Workout saved")} style={[styles.primaryButton, { backgroundColor: TRAINING_ACCENT, marginTop: 14 }]}>
+          <Text style={styles.primaryButtonText}>Save Workout</Text>
+        </Pressable>
+      </Card>
+      <FitnessToast message={toast} />
+    </>
+  );
+}
+
+function NotificationsScreenContent(): JSX.Element {
+  const { fitnessTheme } = useFitnessTheme();
+
+  return (
+    <>
+      {["Workout reminders", "Shared-plan updates", "Missed streak warnings", "Safety follow-ups", "Quiet hours"].map((item) => (
+        <Card key={item}>
+          <View style={styles.cardHeaderRow}>
+            <View style={styles.cardHeaderCopy}>
+              <Text style={[styles.moreTitle, { color: fitnessTheme.text }]}>{item}</Text>
+              <Text style={[styles.moreDescription, { color: fitnessTheme.textSecondary }]}>Enabled | Tap to configure</Text>
+            </View>
+            <Bell color={VITALS_ACCENT} size={22} />
+          </View>
+        </Card>
+      ))}
     </>
   );
 }
@@ -2213,8 +2694,8 @@ function FitnessBottomSheet({ onClose, sheet }: { onClose: () => void; sheet: Sh
       ? "Log where it hurts and choose a safer next action."
       : sheet === "hero"
         ? "Manage today's plan."
-        : sheet === "replace"
-          ? "Swap, edit, or ask for a safer movement."
+      : sheet === "replace"
+          ? "Swap, edit, or choose a safer movement."
           : sheet === "share"
             ? "Share a plan, schedule a session, or train together."
             : "Manual, freestyle, sport, timer, or library.";
@@ -2282,12 +2763,16 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
     focus: "Start",
     heatMap: "Heat Map",
     notifications: "Alerts",
+    onboarding: "Onboarding",
     profile: "Profile",
+    programDetail: "Program",
     ranks: "Rank",
     rewards: "Rewards",
+    resources: "Learn",
     share: "Plan",
     sports: "Sports",
     sportsLog: "Log Sport",
+    summary: "Summary",
     vitalsHeartRate: "Heart",
     vitalsReadiness: "Readiness",
     vitalsSleep: "Sleep",
@@ -2303,12 +2788,16 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
     focus: "Workout session controls",
     heatMap: "Workload, pain and recovery",
     notifications: "Reminders and shared updates",
+    onboarding: "Fast setup with safety-aware defaults",
     profile: "Units, safety and body map settings",
+    programDetail: "Plan cycle, schedule and exercises",
     ranks: "Strength identity and XP",
     rewards: "Streaks, badges and goals",
+    resources: "Form guides, recovery and sports education",
     share: "Train with someone",
     sports: "Sessions, records and load",
     sportsLog: "Record a sport session",
+    summary: "Completion stats, rewards and heat-map update",
     vitalsHeartRate: "Training heart-rate context",
     vitalsReadiness: "Recovery signal from vitals",
     vitalsSleep: "Sleep context for training",
@@ -2333,10 +2822,18 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
         return <ExerciseDetailScreenContent />;
       case "heatMap":
         return <HeatMapScreenContent />;
+      case "programDetail":
+        return <ProgramDetailScreenContent />;
+      case "resources":
+        return <ResourcesScreenContent />;
+      case "summary":
+        return <WorkoutSummaryScreenContent />;
+      case "onboarding":
+        return <OnboardingScreenContent />;
       case "sports":
-        return <><SportCard /><MetricRows /></>;
+        return <SportsScreenContent />;
       case "sportsLog":
-        return <SimpleDetailScreen icon="trophy" title="Log Sport" summary="Record sport type, result, position, duration, notes and sport-specific body load." />;
+        return <SportsLogScreenContent />;
       case "rewards":
         return <><RewardsCard /><ProgressScreenContent /></>;
       case "ranks":
@@ -2344,13 +2841,13 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
       case "share":
         return <ShareScreenContent />;
       case "profile":
-        return <SimpleDetailScreen icon="users" title="Profile" summary="Profile-scoped safety settings, units, body map preference, restrictions, equipment and sharing permissions." />;
+        return <ProfileScreenContent />;
       case "notifications":
-        return <SimpleDetailScreen icon="bell" title="Notifications" summary="Workout reminders, shared-plan updates, missed streak warnings and safety follow-ups." />;
+        return <NotificationsScreenContent />;
       case "freestyle":
-        return <SimpleDetailScreen icon="play" title="Freestyle Log" summary="Log what you did, attach exercises, update heat-map load and write private notes afterwards." />;
+        return <FreestyleLogScreenContent />;
       case "workoutDetail":
-        return <><WorkoutCard workout={findWorkout()} /><ExerciseList exercises={EXERCISES.slice(0, 5)} /></>;
+        return <ProgramDetailScreenContent />;
       case "activityActiveMinutes":
         return <SimpleDetailScreen icon="timer" title="Active" summary="Activity detail pulled into Fitness while remaining linked to the wider health and vitals model." />;
       case "activitySteps":
@@ -2362,7 +2859,7 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
       case "vitalsHeartRate":
         return <SimpleDetailScreen icon="heart" title="Heart" summary="Vitals-linked heart-rate detail, surfaced here for training context." />;
       case "vitalsSleep":
-        return <SimpleDetailScreen icon="moon" title="Sleep" summary="Vitals-linked sleep detail used to tune AI plans and recovery suggestions." />;
+        return <SimpleDetailScreen icon="moon" title="Sleep" summary="Vitals-linked sleep detail used to tune training plans and recovery suggestions." />;
       case "home":
       default:
         return <HomeScreenContent />;
@@ -2378,26 +2875,6 @@ export function FitnessRealmScreen({ screen }: { screen: FitnessRealmScreenId })
 
 const styles = StyleSheet.create({
   addButton: { alignItems: "center", borderRadius: 999, height: 34, justifyContent: "center", width: 34 },
-  aiCommandBar: {
-    alignItems: "center",
-    borderRadius: 24,
-    borderWidth: 1,
-    elevation: 12,
-    flexDirection: "row",
-    gap: 10,
-    minHeight: 60,
-    paddingHorizontal: 12,
-    shadowOffset: { height: 14, width: 0 },
-    shadowOpacity: 0.24,
-    shadowRadius: 24,
-  },
-  aiDock: { left: 16, position: "absolute", right: 16, zIndex: 30 },
-  aiIconButton: { alignItems: "center", borderRadius: 18, height: 42, justifyContent: "center", width: 42 },
-  aiInputShell: { alignItems: "center", flex: 1, flexDirection: "row", gap: 9, minHeight: 44, minWidth: 0 },
-  aiPlaceholder: { flex: 1, fontSize: 13, fontWeight: "800", letterSpacing: 0, minWidth: 0 },
-  aiPromptChip: { alignItems: "center", borderRadius: 16, borderWidth: 1, flexDirection: "row", gap: 10, minHeight: 48, paddingHorizontal: 12 },
-  aiPromptList: { gap: 9, marginTop: 14 },
-  aiPromptText: { flex: 1, fontSize: 14, fontWeight: "900", letterSpacing: 0, lineHeight: 18 },
   avatarRow: { flexDirection: "row", gap: 10, marginBottom: 14, marginTop: 12 },
   builderActionStack: { gap: 10, marginTop: 16 },
   builderField: { borderRadius: 16, borderWidth: 1, flex: 1, minHeight: 76, minWidth: "47%", padding: 12 },
@@ -2429,6 +2906,9 @@ const styles = StyleSheet.create({
   cardSubtitle: { fontSize: 13, fontWeight: "700", letterSpacing: 0, lineHeight: 18, marginTop: 4 },
   cardTitle: { fontSize: 18, fontWeight: "900", letterSpacing: 0, lineHeight: 23 },
   compactMapWrap: { alignSelf: "center", minHeight: 330, width: "78%" },
+  contextTab: { alignItems: "center", borderRadius: 999, borderWidth: 1, minHeight: 36, justifyContent: "center", paddingHorizontal: 14 },
+  contextTabRow: { flexDirection: "row", gap: 8, paddingRight: 16 },
+  contextTabText: { fontSize: 12, fontWeight: "900", letterSpacing: 0 },
   dailyPlanBody: { flex: 1, minWidth: 0 },
   dailyPlanCard: { borderRadius: 22, borderWidth: 1, elevation: 3, flexDirection: "row", gap: 12, overflow: "hidden", padding: 12, shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.1, shadowRadius: 18 },
   dailyPlanCardComplete: { opacity: 0.76 },
@@ -2452,7 +2932,7 @@ const styles = StyleSheet.create({
   exerciseMoreButton: { alignItems: "center", borderRadius: 999, borderWidth: 1, height: 34, justifyContent: "center", width: 34 },
   exerciseName: { fontSize: 15, fontWeight: "900", letterSpacing: 0, lineHeight: 19 },
   exerciseRow: { alignItems: "center", borderRadius: 18, borderWidth: 1, flexDirection: "row", gap: 12, padding: 12 },
-  exerciseHeroGlow: { backgroundColor: AI_ACCENT, borderRadius: 999, height: 180, opacity: 0.28, position: "absolute", right: -44, top: -44, width: 180 },
+  exerciseHeroGlow: { backgroundColor: SMART_ACCENT, borderRadius: 999, height: 180, opacity: 0.28, position: "absolute", right: -44, top: -44, width: 180 },
   exerciseHeroInitials: { color: "#FFFFFF", fontSize: 58, fontWeight: "900", letterSpacing: 0, lineHeight: 64 },
   exerciseHeroLabel: { color: "rgba(255,255,255,0.74)", fontSize: 11, fontWeight: "900", left: 18, letterSpacing: 0.8, position: "absolute", top: 16 },
   exerciseHeroPlay: { alignItems: "center", borderRadius: 999, bottom: 16, height: 58, justifyContent: "center", position: "absolute", right: 16, width: 58 },
@@ -2476,6 +2956,12 @@ const styles = StyleSheet.create({
   flexOne: { flex: 1, minWidth: 0 },
   fitnessDateGrid: { flexDirection: "row" },
   fitnessDatePanel: { borderRadius: 18, borderWidth: 1, elevation: 4, marginTop: 2, paddingHorizontal: 8, paddingVertical: 12, shadowOffset: { height: 6, width: 0 }, shadowOpacity: 0.12, shadowRadius: 14 },
+  fitnessBottomNav: { alignItems: "center", borderRadius: 18, borderWidth: 1, flexDirection: "row", minHeight: 58, justifyContent: "space-around", maxWidth: 356, paddingHorizontal: 6, width: "100%" },
+  fitnessBottomNavItem: { alignItems: "center", borderRadius: 14, flex: 1, gap: 3, minHeight: 48, justifyContent: "center", minWidth: 48 },
+  fitnessBottomNavStart: { marginHorizontal: 2, minHeight: 52 },
+  fitnessBottomNavText: { fontSize: 10.5, fontWeight: "900", letterSpacing: 0, lineHeight: 13 },
+  fitnessBottomNavTray: { borderRadius: 22, elevation: 10, maxWidth: 364, padding: 4, shadowOffset: { height: 8, width: 0 }, shadowOpacity: 0.28, shadowRadius: 16, width: "100%" },
+  fitnessBottomNavWrap: { alignItems: "center", backgroundColor: "transparent", elevation: 90, justifyContent: "center", left: 16, position: "absolute", right: 16, zIndex: 90 },
   fitnessToast: { alignItems: "center", alignSelf: "center", borderRadius: 18, elevation: 10, marginBottom: 10, maxWidth: "94%", minHeight: 44, justifyContent: "center", paddingHorizontal: 16, shadowOffset: { height: 10, width: 0 }, shadowOpacity: 0.2, shadowRadius: 18 },
   fitnessWeekdayRow: { flexDirection: "row", marginBottom: 6 },
   fitnessWeekdayText: { flex: 1, fontSize: 11, fontWeight: "800", letterSpacing: 0, textAlign: "center" },
@@ -2493,7 +2979,7 @@ const styles = StyleSheet.create({
   heroImageBase: { backgroundColor: "#121421", bottom: 0, left: 0, position: "absolute", right: 0, top: 0 },
   heroImageBlue: { backgroundColor: VITALS_ACCENT, borderRadius: 999, bottom: -46, height: 148, opacity: 0.2, position: "absolute", right: 78, width: 148 },
   heroImageOrange: { backgroundColor: TRAINING_ACCENT, borderRadius: 999, height: 166, opacity: 0.28, position: "absolute", right: -50, top: 12, width: 166 },
-  heroImagePurple: { backgroundColor: AI_ACCENT, borderRadius: 999, height: 210, left: -70, opacity: 0.38, position: "absolute", top: -64, width: 210 },
+  heroImagePurple: { backgroundColor: SMART_ACCENT, borderRadius: 999, height: 210, left: -70, opacity: 0.38, position: "absolute", top: -64, width: 210 },
   heroImageScrim: { backgroundColor: "rgba(5,7,17,0.38)", bottom: 0, left: 0, position: "absolute", right: 0, top: 0 },
   heroImageStage: { borderRadius: 24, minHeight: 278, overflow: "hidden", position: "relative" },
   heroLabel: { color: "rgba(255,255,255,0.72)", fontSize: 11, fontWeight: "900", letterSpacing: 0.8, lineHeight: 13 },

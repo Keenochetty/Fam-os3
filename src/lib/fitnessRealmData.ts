@@ -131,7 +131,7 @@ export type FitnessWorkout = {
   intensity: "Easy" | "Medium" | "Hard";
   location: "Home" | "Gym" | "Outside";
   progress: number;
-  source: "AI suggested" | "Manual" | "Shared";
+  source: "Suggested" | "Manual" | "Shared";
   status: "ready" | "in-progress" | "scheduled";
   tags: string[];
   title: string;
@@ -142,7 +142,7 @@ export type MuscleMapIntensity = {
   layer: MuscleMapLayer;
   muscle: MuscleKey;
   side: MuscleSide;
-  source: "exercise" | "workout" | "sport" | "manual" | "vitals" | "userReport" | "aiEstimate";
+  source: "exercise" | "workout" | "sport" | "manual" | "vitals" | "userReport" | "systemEstimate";
   updatedAt: string;
 };
 
@@ -213,7 +213,6 @@ export const FITNESS_STATS: FitnessStat[] = [
 ];
 
 export const START_TRAINING_ACTIONS: FitnessAction[] = [
-  { description: "Let AI build today's session", icon: "sparkles", route: "/health/fitness/builder", title: "AI Plan" },
   { description: "Build your own session", icon: "dumbbell", route: "/health/fitness/builder", title: "Manual Workout" },
   { description: "Log what you already did", icon: "play", route: "/health/fitness/freestyle", title: "Freestyle Log" },
   { description: "Track matches and practices", icon: "trophy", route: "/health/fitness/sports-log", title: "Log Sport" },
@@ -222,7 +221,7 @@ export const START_TRAINING_ACTIONS: FitnessAction[] = [
 
 export const FITNESS_WORKOUTS: FitnessWorkout[] = [
   {
-    description: "AI suggested based on your readiness, recovery and goals.",
+    description: "Suggested from readiness, recovery and goals.",
     durationMin: 35,
     exerciseCount: 6,
     exercises: ["ex_push_up", "ex_goblet_squat", "ex_plank", "ex_band_row"],
@@ -230,7 +229,7 @@ export const FITNESS_WORKOUTS: FitnessWorkout[] = [
     intensity: "Medium",
     location: "Home",
     progress: 0.55,
-    source: "AI suggested",
+    source: "Suggested",
     status: "ready",
     tags: ["35 min", "6 exercises", "Home", "Medium"],
     title: "Upper Body Strength",
@@ -258,7 +257,7 @@ export const FITNESS_WORKOUTS: FitnessWorkout[] = [
     intensity: "Easy",
     location: "Home",
     progress: 0.12,
-    source: "AI suggested",
+    source: "Suggested",
     status: "ready",
     tags: ["22 min", "Recovery", "Core", "Low impact"],
     title: "Core Reset",
@@ -446,16 +445,16 @@ export const MUSCLE_INTENSITIES: MuscleMapIntensity[] = [
   { intensity: 0.86, layer: "workload", muscle: "quadriceps", side: "both", source: "sport", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.78, layer: "workload", muscle: "hamstring", side: "both", source: "sport", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.72, layer: "workload", muscle: "gluteal", side: "both", source: "workout", updatedAt: "2026-07-05T08:00:00Z" },
-  { intensity: 0.24, layer: "undertrained", muscle: "abs", side: "both", source: "aiEstimate", updatedAt: "2026-07-05T08:00:00Z" },
-  { intensity: 0.18, layer: "undertrained", muscle: "deltoids", side: "both", source: "aiEstimate", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.24, layer: "undertrained", muscle: "abs", side: "both", source: "systemEstimate", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.18, layer: "undertrained", muscle: "deltoids", side: "both", source: "systemEstimate", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.56, layer: "currentWorkout", muscle: "chest", side: "both", source: "workout", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.42, layer: "currentWorkout", muscle: "triceps", side: "both", source: "workout", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.32, layer: "soreness", muscle: "calves", side: "both", source: "userReport", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.44, layer: "pain", muscle: "knees", side: "left", source: "userReport", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.68, layer: "recovery", muscle: "chest", side: "both", source: "vitals", updatedAt: "2026-07-05T08:00:00Z" },
   { intensity: 0.62, layer: "recovery", muscle: "triceps", side: "both", source: "vitals", updatedAt: "2026-07-05T08:00:00Z" },
-  { intensity: 0.7, layer: "currentWorkout", muscle: "abs", side: "both", source: "aiEstimate", updatedAt: "2026-07-05T08:00:00Z" },
-  { intensity: 0.54, layer: "currentWorkout", muscle: "deltoids", side: "both", source: "aiEstimate", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.7, layer: "currentWorkout", muscle: "abs", side: "both", source: "systemEstimate", updatedAt: "2026-07-05T08:00:00Z" },
+  { intensity: 0.54, layer: "currentWorkout", muscle: "deltoids", side: "both", source: "systemEstimate", updatedAt: "2026-07-05T08:00:00Z" },
 ];
 
 export const TODAY_METRICS: FitnessStat[] = [
